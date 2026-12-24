@@ -31,14 +31,47 @@ let maxAngle=0;for(const speed of [0,4,7.45])for(let frame=0;frame<135;frame++){
   const blade=new THREE.Vector3(0,1,0).applyQuaternion(hand.quaternion);assert(blade.x>0&&blade.z<0);
 }
 console.log('Save recovery OK; largest wrist angle while moving:',maxAngle.toFixed(1));assert(maxAngle<48);
-for(const action of ['light','heavy'])for(const combo of [0,1,2]){rig.animate(1/60,{action,combo,progress:.5});assert(new THREE.Vector3(0,1,0).applyQuaternion(hand.quaternion).z<-.96);}
-assert.equal(W.bounds.right-W.bounds.left,830);assert.equal(W.bounds.bottom-W.bounds.top,4100);
+// At contact the first two light cuts come diagonally from above and to the side
+// (blade points forward and down), the third light cut and the lunge are thrusts.
+for(const [action,combo,cut] of [['light',0,true],['light',1,true],['light',2,false],['heavy',0,false],['lunge',0,false]]){
+  rig.animate(1/60,{action,combo,progress:.5});const blade=new THREE.Vector3(0,1,0).applyQuaternion(hand.quaternion);
+  if(cut){assert(blade.z<-.7&&blade.y<-.2,'diagonal cut '+combo+' '+blade.toArray().map(v=>v.toFixed(2)));}else{assert(blade.z<-.96,'thrust '+action+' '+blade.z.toFixed(2));}
+}
+assert.equal(W.bounds.right-W.bounds.left,1660);assert.equal(W.bounds.bottom-W.bounds.top,4100);
 assert.equal(s.armor,'none');assert.equal(s.shield,false);assert.equal(s.weapon,'sword');
 for(const e of g.enemies){assert(Number.isFinite(e.pos.x)&&Number.isFinite(e.pos.z));assert(e.pos.distanceTo(g.p)>40);}
+assert(g.enemies.filter(e=>e.kind==='wolf').length>=20);assert(g.enemies.filter(e=>e.kind==='bear').length>=15);
 for(const mesh of g.props)assert(Number.isFinite(mesh.position.length()));
 g.keys.add('KeyW');advance(3.15);g.keys.clear();assert.equal(g.interact?.kind,'chest');act('use');advance(.65);assert.equal(s.armor,'leather');assert(s.shield);assert.equal(g.chests[0].t,1);
 g.equip('shield');assert(!s.shield);g.equip('shield');g.equip('none');assert.equal(s.armor,'none');g.equip('leather');
 console.log('Spawn -> walk -> open chest -> equip OK');
+// Striking from the guard lowers the shield into the combat stance for the swing;
+// the block itself is off during the strike and returns if the button is still held.
+g.stamina=100;g.keys.add('KeyK');for(let i=0;i<8;i++)g.tick(1/60);assert(g.block);
+act('light');assert(!g.block);assert.equal(g.action,'light');assert(g.keys.has('KeyK'));assert.equal(g.stamina,82);
+g.tick(1/60);assert(!g.block);assert(g.combat);
+advance(.65);assert.equal(g.action,'idle');assert(g.block);
+act('heavy');assert(!g.block);assert.equal(g.action,'light');assert(g.keys.has('KeyK'));assert.equal(g.stamina,64);
+advance(.65);assert.equal(g.action,'idle');assert(g.block);
+g.keys.delete('KeyK');g.tick(1/60);assert(!g.block);advance(.3);assert(!g.combat);
+console.log('Strike from block, shield stays in guard, block returns OK');
+// Lunge out of a sprint: costs 22, thrusts ~2.2 m forward along the run.
+g.p.set(0,W.floorY(0,0),0);g.keys.clear();g.stamina=100;g.tick(1/60);
+g.keys.add('KeyW');g.keys.add('ShiftLeft');for(let i=0;i<12;i++)g.tick(1/60);
+g.keys.delete('KeyW');g.keys.delete('ShiftLeft');
+let st=g.stamina,z0=g.p.z;act('heavy');assert.equal(g.action,'lunge');assert.equal(g.combo,0);assert.equal(st-g.stamina,22);
+advance(.9);assert.equal(g.action,'idle');assert(z0-g.p.z>1.9&&z0-g.p.z<2.4);
+// Once the sprint window has passed a plain strike is made instead.
+g.stamina=100;g.keys.add('KeyW');g.keys.add('ShiftLeft');for(let i=0;i<12;i++)g.tick(1/60);
+g.keys.delete('KeyW');g.keys.delete('ShiftLeft');advance(.45);act('light');assert.equal(g.action,'light');advance(.65);assert.equal(g.action,'idle');
+// Attacking out of a roll (buffered during it or pressed right after) also lunges.
+g.stamina=100;g.keys.clear();g.p.set(0,W.floorY(0,0),0);g.tick(1/60);
+act('roll');for(let i=0;i<12;i++)g.tick(1/60);act('light');
+for(let i=0;i<60&&g.action==='roll';i++)g.tick(1/60);
+assert.equal(g.action,'lunge');advance(.9);assert.equal(g.action,'idle');
+g.stamina=100;act('roll');while(g.action==='roll')g.tick(1/60);assert.equal(g.action,'idle');
+let rollZ=g.p.z;act('light');assert.equal(g.action,'lunge');advance(.9);assert.equal(g.action,'idle');assert(rollZ-g.p.z>1.9&&rollZ-g.p.z<2.4);
+console.log('Lunge after sprint and after roll OK');
 act('roll');advance(.45);assert(g.stamina<100);advance(1.6);assert.equal(g.action,'idle');
 at(W.fires[0]);act('use');assert.equal(s.checkpoint,0);advance(1.1);
 at(g.enemies[0].pos);act('lock');assert(g.lock);act('heavy');advance(1.1);assert(g.enemies[0].hp===0);assert(s.coins>0);console.log('Roll, rest, target, kill wolf OK');

@@ -116,12 +116,15 @@ async function boot(){
   addEventListener('keyup',e=>g.keys.delete(e.code));
   let holding=false;
   canvas.addEventListener('contextmenu',e=>e.preventDefault());
-  canvas.addEventListener('pointerdown',e=>{
+  // mousedown/mouseup rather than pointerdown/pointerup: pointer events only
+  // fire when the first button goes down and the last comes up, so a second
+  // button (e.g. LMB while RMB holds the shield) would otherwise be ignored.
+  canvas.addEventListener('mousedown',e=>{
     if(g.mode||lost||failed)return;e.preventDefault();holding=true;
     if(e.button===0){if(document.pointerLockElement!==canvas){try{canvas.requestPointerLock?.()?.catch(()=>{});}catch{}}g.tryAction(e.shiftKey?'heavy':'light');}
     if(e.button===1)g.tryAction('lock');if(e.button===2)g.keys.add('Mouse2');
   });
-  addEventListener('pointerup',e=>{holding=false;if(e.button===2)g.keys.delete('Mouse2');});
+  addEventListener('mouseup',e=>{holding=e.buttons>0;if(e.button===2)g.keys.delete('Mouse2');});
   addEventListener('mousemove',e=>{if(g.mode||g.lock||!(holding||document.pointerLockElement===canvas))return;g.yaw-=e.movementX*.0031;g.pitch=THREE.MathUtils.clamp(g.pitch+e.movementY*.0024,-.18,.96);});
   canvas.addEventListener('wheel',e=>{g.zoom=THREE.MathUtils.clamp(g.zoom+e.deltaY*.003,2.8,6.9);},{passive:true});
   addEventListener('blur',()=>{g.clear();holding=false;});

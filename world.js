@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 
-export const bounds={left:-415,right:415,top:-3800,bottom:300};
+export const bounds={left:-830,right:830,top:-3800,bottom:300};
 const {sin,cos,abs,max,min,pow,floor,sqrt,PI}=Math, tau=PI*2;
 const clamp=(n,l=0,h=1)=>max(l,min(h,n));
 function smooth(n){n=clamp(n);return n*n*(3-2*n);}

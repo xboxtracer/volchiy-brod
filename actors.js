@@ -459,11 +459,24 @@ function axe(g){
   }
 }
 
+// Strapped shield frame in the left forearm bone (elbow.L): the forearm runs
+// along the shield's width behind the plate, +X from elbow to wrist, +Y up,
+// +Z to the bearer. The same turn aligns the left fist with the shield grip.
+const shieldTurn=new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().makeBasis(
+  new THREE.Vector3(0,-1,0),
+  new THREE.Vector3(.5,0,-9/10).normalize(),
+  new THREE.Vector3(9/10,0,.5).normalize()
+));
 function makeShield(g,enemy){
   const field=enemy?0x752624:blue;
+  // Strapped heater, drawn in the grip frame: origin is the handle in the
+  // closed left fist, +X toward the rim beside the knuckles, +Y up, +Z back
+  // to the bearer. The forearm lies from the wrist at x=0 to the elbow at
+  // x=-30.6 along y=z=0, passing under the two leather enarmes.
+  const gx=15, gy=1, lift=4;
   // Curved heater: laminate back, painted face, rolled rim and gilt nails.
   const outline=[[0,33],[23,33],[28.5,30],[29,13],[26,-6],[21,-19],[12,-31],[0,-42],[-12,-31],[-21,-19],[-26,-6],[-29,13],[-28.5,30],[-23,33]];
-  const pt=(x,y,d=0)=>[x,y,-14+x*x*.007+d];
+  const pt=(x,y,d=0)=>[x-gx,y-gy,-14+lift+x*x*.007+d];
   const loop=(k,d)=>outline.map(([x,y])=>pt(x*k,y*k,d));
   const front=loop(1,0), back=loop(1,3.2);
   g.join(front,back,iron); g.join(front,loop(.975,-.69),light);
@@ -486,7 +499,7 @@ function makeShield(g,enemy){
     // Heraldic falcon displayed on a blue field.
     for(let i=0;i<4;i++){
       const h=21-i*5.3;
-      paint([[s*3,h-7],[s*20,h],[s*(17-i),h-6.8],[s*4,h-11]],i%2?flax:cream,-1-i*.07);
+      paint([[s*3,h-7],[s*20,h],[s*17-i,h-6.8],[s*4,h-11]],i%2?flax:cream,-1-i*.07);
     }
     paint([[0,-3],[s*10,-17],[s*4,-16],[0,-22]],cream,-1.1);
     paint([[s*3,23],[s*5,26],[s*7,23],[s*5,20]],gold,-.85);
@@ -495,9 +508,32 @@ function makeShield(g,enemy){
   paint([[-2,9],[-4,16],[-2,20],[3,19],[6,15],[2,14],[3,8]],cream,-1.47);
   paint([[-4,16],[-9,15],[-6,19],[-2,19]],gold,-1.7);
   g.oval(pt(-1.31,17.56,-1.54),[.73,.71,.5],black,6,3);
-  for(const y of [-9,9])g.rod([0,y,-11],[0,y,.2],1.82,iron);
-  g.rod([0,-10,0],[0,10,0],1.72,hide);
-  for(const x of [-15,15]) g.rod([x,-13,-9],[x,16,-9],1.37,hide);
+  // Grip bar across the fist, carried on two short iron posts let into the boards.
+  const boards=pt(gx,gy,3.2)[2];
+  for(const y of [-6.8,6.8]) g.rod([0,y,-.7],[0,y,boards+.4],1.02,iron,1.3);
+  g.rod([0,-8.5,-.7],[0,8.5,-.7],1.76,walnut,1.76,8);
+  for(const y of [-7.55,7.55]) g.rod([0,y-1.1,-.7],[0,y+1.1,-.7],2.03,brass,2.03,8);
+  for(let i=0;i<5;i++) g.rod([0,-4.4+i*2.2,-.7],[0,-3.6+i*2.2,-.7],1.96,hide,1.96,8);
+  // Enarmes: two broad leather straps riveted to the boards, the forearm
+  // enters from the elbow side and disappears under them.
+  const strap=(x,Rarm,Y0)=>{
+    const xp=x+gx, zc=boards+xp*xp*.007, reach=Rarm+1.25, b=reach-zc, t=.74, n=10;
+    let prev=null;
+    for(let i=0;i<=n;i++){
+      const a=-PI/2+PI*i/n, s=sin(a), c=cos(a);
+      const iy=Y0*s, iz=zc+b*c, ny=s/Y0, nz=c/b, nl=Math.hypot(ny,nz);
+      const oy=iy+t*ny/nl, oz=iz+t*nz/nl;
+      const ring=[[x-2.35,iy,iz],[x+2.35,iy,iz],[x+2.35,oy,oz],[x-2.35,oy,oz]];
+      if(prev) g.join(prev,ring,i=>[0x4a2b1b,hide,0x86573a,hide][i]);
+      prev=ring;
+    }
+    for(const y of [-Y0+.15,Y0-.15]) g.oval([x,y,zc+.32],[.9,.9,.6],gold,6,3);
+    // Buckle plate on the back of the strap.
+    g.oval([x,0,reach+t+.14],[.4,2.05,1.35],brass,6,3);
+    g.oval([x,0,reach+t+.55],[.26,1.02,.8],gold,6,3);
+  };
+  strap(-7.7,5.25,7.15);
+  strap(-19.8,6.55,8.65);
 }
 
 const bowArc=[[0,0],[17,.16],[35,3.5],[56,12.81],[72,22.61],[79,22.23]];
@@ -549,10 +585,23 @@ function bend(a,b,end,start,to,pole,L,M){
 // [time, X Y Z of grip, blade azimuth, blade elevation, chest turn, crouch]
 // Key 0.5 is always contact. Arc 2 is a thrust, not another sweeping cut.
 const slashes=[
-  [[.26,68,59,5,2.14,.43,-.66,5],[.5,17,44,-61,-.12,.02,.41,10],[.72,-24,24,-46,-1.55,-.39,.89,8]],
-  [[.26,-19,35,-43,-1.88,.27,.79,8],[.5,11,42,-62,-.09,.04,.17,11],[.73,71,55,-9,1.65,.42,-.69,5]],
+  // Downward diagonal cuts from above the shoulder: upper right to lower left,
+  // then upper left to lower right, then the thrust.
+  [[.24,46,82,4,1.72,.92,-.58,5],[.5,30,62,-42,-.36,-.44,.34,12],[.72,-12,24,-48,-1.15,-.68,.78,10]],
+  [[.25,-12,80,6,-1.9,.9,.62,6],[.5,40,60,-46,.38,-.46,-.3,12],[.72,46,26,-34,.95,-.65,-.55,9]],
   [[.31,40,40,8,-.24,.06,-.72,7],[.5,8,39,-69,-.05,.01,.66,14],[.67,17,35,-57,.02,-.08,.44,11]],
   [[.28,32,91,12,.49,1.99,-.54,8],[.4,23,103,-22,.07,1.14,-.14,1],[.5,10,54,-63,-.07,-.03,.5,14],[.65,4,17,-48,-.26,-.77,.77,22]]
+];
+// Fencing lunge (after a sprint or a roll): coil on the rear leg, then drive
+// forward into a straight thrust with the sword arm fully extended while the
+// front knee bends and the rear leg stays straight.
+const lunges=[
+  [.16,30,10,2,0,.05,-.02,8],
+  [.31,12,40,-62,0,.01,.26,14],
+  [.44,8.5,44,-78,-.01,0,.5,16.5],
+  [.5,8,44,-81,-.02,0,.55,17.5],
+  [.62,8,43.5,-80.5,-.02,0,.55,18],
+  [.82,24,24,-24,.15,.35,.2,6]
 ];
 function swing(keys,p,base){
   let prev=base, a=0;
@@ -576,7 +625,11 @@ export function makeHuman(kind='hero'){
     const bone=name=>group(hips,name+'.'+side);
     return {s,upper:bone('shoulder'),lower:bone('elbow'),hand:bone('hand'),thigh:bone('thigh'),shin:bone('knee'),foot:bone('boot')};
   });
-  const left=limbs[0].hand, right=limbs[1].hand;
+  const left=limbs[0].hand, right=limbs[1].hand, leftArm=limbs[0].lower;
+  // The shield is worn on the forearm, not glued to the wrist: it hangs off
+  // elbow.L so the straps stay round the arm in every pose.
+  const shieldMount=group(leftArm,'shieldMount',0,-30.6,0);
+  shieldMount.quaternion.copy(shieldTurn);
   const kit=[],strings=[];
   let outfit,armament,buckler,weaponMesh,shieldMesh,bolt;
   if(archer){
@@ -621,20 +674,26 @@ export function makeHuman(kind='hero'){
       weaponMesh=piece(right,weapon,weapon==='axe'?axe:sword,true);
     }
     buckler=!!shield;
-    if(buckler&&!shieldMesh)shieldMesh=piece(left,'shield/'+enemy,g=>makeShield(g,enemy));
+    if(buckler&&!shieldMesh)shieldMesh=piece(shieldMount,'shield/'+enemy,g=>makeShield(g,enemy));
     if(shieldMesh) shieldMesh.visible=buckler&&!flask.visible;
   }
-  let time=0,phase=0,pace=0,guard=0;
+  let time=0,phase=0,pace=0,guard=0,ready=0;
   const start=new V(), end=new V(), pole=new V();
   const wristAxis=new V(),inverseGrip=new THREE.Quaternion();
+  const shieldFace=new THREE.Quaternion(),shieldRoll=new THREE.Quaternion(),armY=new V(),armZ=new V(),axisX=new V(1,0,0);
+  const freePoleR=new V(.6,.3,1), dropPoleL=new V(-.8,.6,1.2), lungePoleL=new V(-1.1,-.35,.3);
   function animate(dt=0,state={}){
-    const {speed=0,action='idle',progress=0,block=false,combo=0}=state;
+    const {speed=0,action='idle',progress=0,block=false,combo=0,lock=null,combat=false}=state;
     const p=clamp(progress), t=max(0,dt);
     time+=t;
     pace=mix(pace,min(abs(speed),8),1-Math.exp(-15*t));
     guard=mix(guard,block?1:0,1-Math.exp(-19*t));
+    // Armed posture eases in only while a target is locked; otherwise the
+    // sword hand and the shield arm hang low at the sides, elbows soft.
+    ready=mix(ready,lock||block||combat?1:0,1-Math.exp(-11*t));
     const active=ramp(0,.19,p)*(1-ramp(.8,1,p));
-    const cut=action==='heavy'||action==='light', heavy=action==='heavy';
+    const cut=action==='heavy'||action==='light'||action==='lunge', heavy=action==='heavy', lunge=action==='lunge';
+    const lun=lunge?ramp(0,.15,p)*(1-ramp(.74,.95,p)):0;
     const dying=action==='dead', death=dying?ramp(.02,.92,p):0;
     const roll=action==='roll'?ramp(0,.27,p)*(1-ramp(.71,1,p)):0;
     const spin=action==='roll'?ramp(.09,.91,p):0;
@@ -652,23 +711,39 @@ export function makeHuman(kind='hero'){
     const step=gait*wave;
     let lift=0,twist=.1+.23*step-.44*cover-.37*stun;
     let lean=-.062-gait*(.057+.19*run)-.065*cover+.34*stun;
-    let grip=[38+breath*1.22+8*gait, -4+run*16*gait+abs(step)*7, -15+step*(21+run*9), 1.01+.085*breath+.28*step, -.43+.036*breath+.21*run*gait];
-    // A relaxed low guard. Keep the hand forward of the elbow even at full stride.
-    if(!archer&&armament==='sword')grip=[34+.6*breath+3*gait,5+7*run+2*abs(step),-25+8*step,.62+.023*breath+.09*step,-.26+.024*breath+.13*run+.037*step];
-    let lGrip=buckler?[-40,18+gait*7,-25-step*13]:[-34,-7+abs(step)*(8+9*run),-12-step*(26+run*12)];
-    let leftRot=[-.2,1.19,.14];
+    // Relaxed carry: arms low and slightly bent, blade hanging down-forward.
+    const freeGrip=[24+1.2*breath+abs(step)*3, -8+2*gait+abs(step)*2, -6+step*(9+run*9), .46+.03*breath, -.30+.03*breath+run*.12];
+    // Guard: blade raised forward on the right, shield covering the left flank.
+    const guardGrip=!archer&&armament==='sword'?[30+.6*breath+2*gait,7+6*run+2*abs(step),-24+5*step,.18+.025*breath+.035*step,.55+.03*breath+.08*run+.04*step]:[38+breath*1.22+8*gait, -4+run*16*gait+abs(step)*7, -15+step*(21+run*9), 1.01+.085*breath+.28*step, -.43+.036*breath+.21*run*gait];
+    let grip=blend(freeGrip,guardGrip,ready);
+    // Strapped shield: free carry at the flank, guard canted a quarter left, the
+    // block lifts it square to the enemy, and a strike drops it to the left hip.
+    const freeL=[-23-step*2,-9+abs(step)*1.5,-8-step*(5+run*4)];
+    const guardL=[step*3,20+abs(step)*2+gait,-30+step*2];
+    let lGrip=buckler?blend(freeL,guardL,ready):[-34,-7+abs(step)*(8+9*run),-12-step*(26+run*12)];
+    let leftRot=buckler?[.04,.16,-.05]:[-.2,1.19,.14];
     if(cover){
-      grip=blend(grip,buckler?[36,29,-21,-.25,1.17]:[25,44,-48,-1.13,.58],cover);
-      lGrip=blend(lGrip,buckler?[-10,41,-52]:[-24,35,-44],cover);
-      leftRot=blend(leftRot,[.025,.11,-.11],cover);
+      grip=blend(grip,buckler?[34,27,-19,-.12,1.2]:[25,44,-48,-1.13,.58],cover);
+      lGrip=blend(lGrip,buckler?[2,38,-38]:[-24,35,-44],cover);
+      leftRot=blend(leftRot,buckler?[.03,.09,-.08]:[.025,.11,-.11],cover);
       lift+=7*cover;
     }
     if(cut){
-      const a=swing(slashes[heavy?3:combo%3],p,[...grip,twist,0]);
+      const a=swing(lunge?lunges:slashes[heavy?3:combo%3],p,[...grip,twist,0]);
       grip=a.slice(0,5); twist=a[5]; lift+=a[6];
-      lean-=active*(heavy?.34:.17)*ramp(.28,.62,p);
-      lGrip=blend(lGrip,[-43,22,10+twist*25],active);
-      leftRot[1]+=active*.23;
+      if(lunge){
+        // Fencing lunge: the trunk drives forward over the bent front leg while
+        // the shield arm sweeps back as a counterweight.
+        lean-=lun*.27;
+        lGrip=blend(lGrip,buckler?[-46,18,48]:[-40,10,40],lun);
+        leftRot=blend(leftRot,[.16,.72,.22],lun);
+      }else{
+        lean-=active*(heavy?.34:.17)*ramp(.28,.62,p);
+        // Striking from guard drops the shield to the left hip; a strike launched
+        // straight from the raised block only lowers it into the fighting stance.
+        lGrip=blend(lGrip,buckler?(combat?guardL:[-16,12,-26]):[-36,5,twist*12],active);
+        leftRot=blend(leftRot,[.16,.72,.22],active);
+      }
     }
     if(archer){
       twist=mix(twist,-.96,loose);
@@ -698,7 +773,7 @@ export function makeHuman(kind='hero'){
       leftRot=blend(leftRot,[0,.12,.15],death);
     }
     const height=93.1-(6.8+run*4.8)*gait+bounce-lift+.43*breath;
-    hips.position.set(step*2.65,mix(mix(height,61-4*sin(spin*PI),roll),13.9,death),0);
+    hips.position.set(step*2.65,mix(mix(height,61-4*sin(spin*PI),roll),13.9,death),-6.5*lun);
     hips.rotation.set(-TAU*spin+death*PI*.5,.095*step*rest,.023*step*rest+.11*death,'XYZ');
     chest.rotation.set(mix(mix(lean-.013*breath,-.91,roll),.025,death),mix(twist,-.035,curl),.051*step+.15*stun,'YXZ');
     skull.rotation.set(.022*breath-lean*.74-.52*roll+.23*heal-.18*death,-twist*.81+.065*sin(time*1.22)*rest+.53*death,-.022*step-.09*stun);
@@ -715,15 +790,35 @@ export function makeHuman(kind='hero'){
       const dz=-s*5.4*(1-gait)-adv*gait*(30+run*12)+s*12*max(cover,cut?active:0);
       start.set(s*9.31,0,0);
       end.set(s*(13.82-3*run*gait+3*cover),10-hips.position.y+heel*(14+run*22),dz);
+      if(lun>0){
+        // Front (right) foot plants ahead under a bent knee; the rear leg locks
+        // straight and pushes the hips forward.
+        const drop=hips.position.y-10, back=sqrt(max(0,84.6*84.6-drop*drop));
+        delta.set(s*12.5,10-hips.position.y,s===1?-36.5*lun:back*lun);
+        end.lerp(delta,lun);
+      }
       if(roll) end.lerp(delta.set(s*15,-21,12+s*5),roll);
       if(death) end.lerp(delta.set(s*(19+s*5),-82,s*2+6),death);
       pole.set(s*.155,0,-1);
       bend(l.thigh,l.shin,l.foot,start,end,pole,42,43);
       l.foot.rotation.set(-heel*(.52+.44*run)+.17*adv*gait-.7*roll,-s*(.13+.88*death),-.14*death*s,'YXZ');
+      if(lun>0){
+        l.foot.rotation.x=mix(l.foot.rotation.x,0,lun);
+        l.foot.rotation.y=mix(l.foot.rotation.y,s===-1?.82:-.08,lun);
+      }
       start.set(s*22.54,39,0).applyQuaternion(chest.quaternion).add(chest.position);
       end.fromArray(s===1?grip:lGrip);
       pole.set(s*(.79+cover*.46),-.67,.96-death*.95);
       if(s===1&&armament==='sword')pole.x+=.83*(1-max(active,cover));
+      if(s===-1&&buckler&&!flask.visible){
+        // The loaded left arm keeps its elbow low and out at the flank; the torso
+        // swing carries it down to the hip instead of the shield rolling over.
+        // Raising the shield (block or guard) always uses the same elbow pole.
+        const drop=cut&&!lunge?active:0, armed=max(ready,cover);
+        pole.set(mix(-.5,-1.5,armed),mix(.32,-.3,armed),mix(1,.35,armed));
+        pole.lerp(dropPoleL,drop);
+        if(lun>0)pole.lerp(lungePoleL,lun);
+      }else if(s===1) pole.lerp(freePoleR,(1-ready)*(1-cover)*(cut?1-active:1));
       if(archer&&s===1)pole.z+=loose*1.81;
       bend(l.upper,l.lower,l.hand,start,end,pole,31.1,30.6);
     }
@@ -736,7 +831,19 @@ export function makeHuman(kind='hero'){
       const twist=Math.atan2(wristAxis.x,Math.max(3,wristAxis.z));
       right.rotateY(mix(twist,heavy?1.25:.10,cut?active:0));
     }else right.rotateY(mix(-1.26,heavy?1.15:.14,max(cut?active:0,cover)));
-    left.rotation.set(...leftRot,'YXZ');
+    // A strapped shield turns with the forearm, and the bearer rolls the arm
+    // (pronation) so the plate stays upright on the hips; the fist shut on the
+    // grip bar simply follows the shield. Without a shield (or while drinking)
+    // the free left wrist uses leftRot.
+    shieldMount.quaternion.copy(shieldTurn);
+    if(buckler&&!flask.visible){
+      shieldFace.copy(leftArm.quaternion).multiply(shieldTurn);
+      armY.set(0,1,0).applyQuaternion(shieldFace);
+      armZ.set(0,0,1).applyQuaternion(shieldFace);
+      shieldRoll.setFromAxisAngle(axisX,Math.atan2(armZ.y,armY.y));
+      shieldMount.quaternion.multiply(shieldRoll);
+      left.quaternion.copy(shieldMount.quaternion);
+    }else left.rotation.set(...leftRot,'YXZ');
     if(roll){
       // Ground the rolling body on successive contact points (toe, shoulder,
       // curved back, heel). Done in rig space so root needn't be in a scene.

@@ -36,9 +36,9 @@ export function createGame(scene,camera,fast=false){
   const world=makeWorld(scene,fast),keys=new Set(), obstacles=[],props=[],enemies=[],arrows=[],particles=[];
   let save=defaults();try{save=loadSave(localStorage.getItem(saveKey));}catch{}
   const player=makeHuman(),p=player.root.position;scene.add(player.root);p.set(save.x,floorY(save.x,save.z),save.z);player.equip(save.armor,save.weapon,save.shield);
-  const g={s:save,world,keys,player,p,props,enemies,arrows,stamina:100,time:0,mode:'',yaw:0,pitch:.22,zoom:4.25,lock:null,target:null,interact:null,action:'idle',progress:0,block:false,speed:0,combo:0,notice:null,flash:0,shake:0,camReset:true,region:region(p.x,p.z),notify(text,icon,life=2.65){g.notice={text,icon,end:g.time+life};},spinning:0};
+  const g={s:save,world,keys,player,p,props,enemies,arrows,stamina:100,time:0,mode:'',yaw:0,pitch:.22,zoom:4.25,lock:null,target:null,interact:null,action:'idle',progress:0,block:false,combat:false,speed:0,combo:0,notice:null,flash:0,shake:0,camReset:true,region:region(p.x,p.z),notify(text,icon,life=2.65){g.notice={text,icon,end:g.time+life};},spinning:0};
   const s=save;
-  let heading=0,rest=0,comboT=0,actLength=0,delay=0,spent=false,activeHit=false,rollDir=0,queued='',bufferT=0,inv=0,autoSave=0,nearby=[],menuQueued='',respawnT=0;
+  let heading=0,rest=0,comboT=0,actLength=0,delay=0,spent=false,activeHit=false,rollDir=0,queued='',bufferT=0,inv=0,autoSave=0,nearby=[],menuQueued='',respawnT=0,runT=0,rollT=0,stanceT=0;
   const marker=new THREE.Mesh(new THREE.RingGeometry(.18,.25,20),new THREE.MeshBasicMaterial({color:0xe3ba69,side:THREE.DoubleSide}));marker.rotation.x=-PI/2;scene.add(marker);
   function persist(){if(!s.hp)return;try{localStorage.setItem(saveKey,JSON.stringify({...s,x:p.x,z:p.z,dead:enemies.filter(e=>!e.hp).map(e=>e.id)}));}catch{}}
   function prop(mesh,x,z,w=0,h=1,a=0){let y=floorY(x,z);mesh.position.set(x,y-.035,z);mesh.rotation.y=a;scene.add(mesh);props.push(mesh);if(w)obstacles.push({x,z,w,h,y});return mesh;}
@@ -67,6 +67,13 @@ export function createGame(scene,camera,fast=false){
   for(let i=3;i<camps.length;i++){
     const z=camps[i].z+38;actor(i%3===0?'bear':i%2?'bandit':'wolf',road(z),z,'north'+i);if(i%3!==0)actor(i%2?'archer':'wolf',road(z-4)+2,z-4,'north'+i);
   }
+  // Extra beasts in the thicket and bear hollow, plus packs roaming the wide forest on both flanks.
+  for(const [kind,dx,z] of [
+    ['wolf',-34,-50],['wolf',22,-56],['wolf',-38,-64],['wolf',34,-70],['wolf',-52,-76],['wolf',58,-60],
+    ['bear',-26,-92],['bear',38,-96],['bear',-44,-108],['bear',62,-104],['bear',-70,-90],
+    ['wolf',-90,-160],['wolf',110,-250],['wolf',-160,-430],['wolf',230,-640],['wolf',-320,-820],['wolf',380,-1100],['wolf',-520,-1320],['wolf',640,-1640],['wolf',-680,-1980],
+    ['bear',150,-320],['bear',-240,-560],['bear',420,-900],['bear',-480,-1250],['bear',600,-1700],['bear',-720,-2100],['bear',350,-2600],['bear',-450,-3100],['bear',700,-3500],
+  ])actor(kind,road(z)+dx,z,'wild');
   const arrowGeo=new THREE.CylinderGeometry(.017,.029,.94,5),arrowMat=new THREE.MeshStandardMaterial({color:'#795234'}),chipGeo=new THREE.TetrahedronGeometry(.05);
   const hitMat=new THREE.MeshBasicMaterial({color:'#eaa755'}),bloodMat=new THREE.MeshBasicMaterial({color:'#7c2213'});
   function spark(at,metal=false){for(let i=0;i<11;i++){
@@ -86,14 +93,32 @@ export function createGame(scene,camera,fast=false){
     if(g.mode||!s.hp)return;
     if(a==='lock'){g.lock=g.lock?null:nearest(24)||nearest(8,false);return;}
     if(a==='use'){use();return;}
-    if(g.action!=='idle'){if(g.progress>.43){queued=a;bufferT=.4;}return;}
+    if(g.action!=='idle'){if(g.progress>(g.action==='roll'?.08:.43)){queued=a;bufferT=g.action==='roll'?1.3:.4;}return;}
     const axe=s.weapon==='axe',steel=s.armor==='steel';
-    const cost={light:axe?24:18,heavy:axe?39:32,roll:steel?32:23,heal:0,parry:14}[a];
+    // While the block button is held the guard can still throw a strike: the
+    // shield lowers into the fighting stance for the swing and rises again when
+    // the strike ends if the button is still down.
+    const guarding=s.shield&&(keys.has('Mouse2')||keys.has('KeyK'))&&!spent;
+    // Attacking out of a sprint or straight out of a roll becomes a fencing
+    // lunge; if the stamina left is only enough for a plain swing, fall back to it.
+    const lungeCost=axe?28:22;
+    const lunge=(a==='light'||a==='heavy')&&!guarding&&(runT>0||rollT>0)&&g.stamina>=lungeCost;
+    if(lunge)a='lunge';
+    let cost={light:axe?24:18,heavy:axe?39:32,lunge:lungeCost,roll:steel?32:23,heal:0,parry:14}[a];
     if(cost==null||g.stamina<cost)return;
     if(a==='heal'){if(!s.flasks||s.hp>=100){g.notify(!s.flasks?'Настой закончился. Найдите костёр.':'Здоровье полное','flask',1.5);return;}action(a,1.16);}
     if(a==='parry'){if(!s.shield){g.notify('Для парирования нужен щит','shield',1.7);return;}action(a,.65);}
     if(a==='roll'){rollDir=axes()??heading;heading=rollDir;action(a,steel?.81:.66);}
+    if(a==='lunge'){
+      // Aim at the locked or nearest enemy ahead, otherwise carry on along the
+      // current movement (or the direction the roll finished in).
+      runT=rollT=0;
+      const target=g.lock||nearest(4.6)||nearest(2.6,false);
+      heading=target?angle(p,target.pos):axes()??heading;
+      g.combo=0;comboT=0;action('lunge',.82*(axe?1.1:1));
+    }
     if(a==='light'||a==='heavy'){
+      if(guarding){if(a==='heavy'){a='light';cost=axe?24:18;}comboT=0;stanceT=.72;}
       let target=g.lock||nearest(3.6)||nearest(2.1,false);heading=target?angle(p,target.pos):axes()??g.yaw;
       g.combo=comboT>0&&a==='light'?(g.combo+1)%3:0;comboT=1.22;action(a,(a==='light'?.59:1.01)*(axe?1.18:1));
     }
@@ -130,36 +155,43 @@ export function createGame(scene,camera,fast=false){
     if(s.hp===0){s.drop=s.coins?{kind:'drop',x:p.x,z:p.z,amount:s.coins}:null;s.coins=0;action('dead',1.22);g.lock=null;g.notice=null;respawnT=1.62;}
   }
   function respawn(){
-    const o=camps[s.checkpoint]||{x:0,z:-2};p.set(o.x,floorY(o.x,o.z+2),o.z+2);s.hp=100;s.flasks=3;g.stamina=100;g.block=false;g.lock=null;g.shake=0;action('idle',1);inv=1.8;
+    const o=camps[s.checkpoint]||{x:0,z:-2};p.set(o.x,floorY(o.x,o.z+2),o.z+2);s.hp=100;s.flasks=3;g.stamina=100;g.block=false;g.lock=null;g.shake=0;runT=rollT=stanceT=0;action('idle',1);inv=1.8;
     for(const e of enemies)reset(e,s.won&&e.group==='camp');clearArrows();g.camReset=true;heading=g.yaw=0;g.pitch=.22;g.mode='';persist();
   }
-  function strike(){let heavy=g.action==='heavy',axe=s.weapon==='axe';
-    for(let e of nearby){let d=dist(p,e.pos);if(!e.hp||d>e.w+(heavy?2.32:1.95)||abs(wrap(angle(p,e.pos)-heading))>(heavy?1.12:1.41))continue;
-      const damage=Math.round((axe?37:27)*(heavy?1.81:1)*(e.stun>0?2:g.combo===2?1.25:1));e.hp=max(0,e.hp-damage);e.aggro=true;e.hurt=.47;e.damage=damage;e.stun=0;g.shake=.05;spark(e.pos);
+  function strike(){let heavy=g.action==='heavy',lunge=g.action==='lunge',axe=s.weapon==='axe';
+    for(let e of nearby){let d=dist(p,e.pos);if(!e.hp||d>e.w+(lunge?2.3:heavy?2.32:1.95)||abs(wrap(angle(p,e.pos)-heading))>(lunge?.9:heavy?1.12:1.41))continue;
+      const damage=Math.round((axe?37:27)*(lunge?1.42:heavy?1.81:1)*(e.stun>0?2:g.combo===2?1.25:1));e.hp=max(0,e.hp-damage);e.aggro=true;e.hurt=.47;e.damage=damage;e.stun=0;g.shake=.05;spark(e.pos);
       if(!e.hp){foeAction(e,'dead',.95);e.life=0;if(g.lock===e)g.lock=null;s.coins+=e.kind==='bear'?62:e.kind==='wolf'?9:24;
         if(e.group==='camp'&&!campLeft()&&!s.won){s.won=true;g.notify('Северный тракт свободен','crest',5);menuQueued='victory';}
         persist();
-      }else if((heavy||e.kind!=='bear')&&!(e.action==='heavy'&&e.progress>.34))foeAction(e,'hurt',heavy?.64:.35);
+      }else if((heavy||lunge||e.kind!=='bear')&&!(e.action==='heavy'&&e.progress>.34))foeAction(e,'hurt',lunge?.72:heavy?.64:.35);
     }
   }
   function tickHero(dt){
     let a=axes(),running=(keys.has('ShiftLeft')||keys.has('ShiftRight'))&&a!==null&&!spent&&g.stamina>0;
-    inv-=dt;delay-=dt;comboT-=dt;bufferT-=dt;rest-=dt;g.shake*=Math.exp(-12*dt);g.flash=max(0,g.flash-dt);
+    inv-=dt;delay-=dt;comboT-=dt;bufferT-=dt;rest-=dt;runT-=dt;rollT-=dt;stanceT-=dt;g.shake*=Math.exp(-12*dt);g.flash=max(0,g.flash-dt);
     if(!s.hp){g.progress=min(1,g.progress+dt/actLength);g.speed=0;respawnT-=dt;if(respawnT<0)g.mode='death';player.animate(dt,g);return;}
     if(g.lock&&(!g.lock.hp||dist(g.lock.pos,p)>30))g.lock=null;
     if(g.lock){g.yaw=turn(g.yaw,angle(p,g.lock.pos),dt*9);g.pitch=THREE.MathUtils.lerp(g.pitch,.28,min(1,dt*5));}
     if(keys.has('ArrowLeft'))g.yaw+=dt*2.3;if(keys.has('ArrowRight'))g.yaw-=dt*2.3;
     if(keys.has('ArrowUp'))g.pitch-=dt;if(keys.has('ArrowDown'))g.pitch+=dt;g.pitch=clamp(g.pitch,-.18,.96);
     g.block=g.action==='idle'&&s.shield&&(keys.has('Mouse2')||keys.has('KeyK'))&&!spent;
+    g.combat=stanceT>0;
     g.speed=0;
     if(g.action!=='idle'){
       g.progress=min(1,g.progress+dt/actLength);
       if(g.action==='roll')move(p,rollDir,dt*(s.armor==='steel'?4.2:5.8)*sin(PI*g.progress)*1.38,.34);
+      if(g.action==='lunge'&&g.progress>.05&&g.progress<.57){
+        // Explosive start, then the body settles onto the planted front foot;
+        // the whole thrust covers 2.2 m.
+        const x=(g.progress-.05)/.52;
+        move(p,heading,dt*(2.2*PI/(1.04*actLength))*sin(PI*x),.34);
+      }
       if((g.action==='light'||g.action==='heavy')&&g.progress>.23&&g.progress<.55)move(p,heading,dt*1.65,.34);
-      if(!activeHit&&g.progress>=.5){activeHit=true;if(g.action==='light'||g.action==='heavy')strike();if(g.action==='heal'){s.flasks--;s.hp=min(100,s.hp+56);persist();}}
-      if(g.progress>=1){g.action='idle';g.progress=0;if(bufferT>0&&queued)tryAction(queued);queued='';}
+      if(!activeHit&&g.progress>=.5){activeHit=true;if(g.action==='light'||g.action==='heavy'||g.action==='lunge')strike();if(g.action==='heal'){s.flasks--;s.hp=min(100,s.hp+56);persist();}}
+      if(g.progress>=1){if(g.action==='roll')rollT=.62;g.action='idle';g.progress=0;if(bufferT>0&&queued)tryAction(queued);queued='';}
     }else{
-      if(a!==null&&rest<0){let velocity=(g.block?1.81:running?7.45:3.96)*(edge(p.x,p.z)<0?.56:1)*(s.armor==='steel'?.9:1);g.speed=velocity;move(p,a,velocity*dt,.34);if(running&&!g.block)spend(dt*12.2);}
+      if(a!==null&&rest<0){let velocity=(g.block?1.81:running?7.45:3.96)*(edge(p.x,p.z)<0?.56:1)*(s.armor==='steel'?.9:1);g.speed=velocity;move(p,a,velocity*dt,.34);if(running&&!g.block){runT=.34;spend(dt*12.2);}}
       if(g.lock||g.block||a!==null)heading=turn(heading,g.lock||g.block?g.yaw:a,dt*14);
     }
     if(delay<=0&&g.action==='idle'){g.stamina=min(100,g.stamina+dt*(g.block?12:32));if(g.stamina>28)spent=false;}
@@ -226,7 +258,7 @@ export function createGame(scene,camera,fast=false){
     if(menuQueued&&g.action==='idle'&&!g.aggro){g.mode=menuQueued;menuQueued='';}
     if(g.time>autoSave){persist();autoSave=g.time+5;}
   }
-  function clear(){keys.clear();queued='';g.block=false;}
+  function clear(){keys.clear();queued='';g.block=false;runT=rollT=stanceT=0;}
   function newRun(){g.restarting=true;try{localStorage.removeItem(saveKey);}catch{}location.reload();}
   Object.assign(g,{tick,tryAction,equip,respawn,persist,newRun,objective,clear,chests,camps});
   tick(0);return g;
