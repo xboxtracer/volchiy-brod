@@ -1,0 +1,5 @@
+# Единые переводы строк для текстовых файлов
+* text=auto eol=lf
+*.png binary
+*.ttf binary
+*.zip binary

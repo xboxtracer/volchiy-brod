@@ -1,0 +1,9 @@
+# Локальные артефакты и тестовые скриншоты
+/node_modules/
+/Volchiy-brod.zip
+/test-*.png
+
+# Файлы ОС
+.DS_Store
+Thumbs.db
+desktop.ini
