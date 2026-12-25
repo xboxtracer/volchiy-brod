@@ -15,6 +15,7 @@ const Balance = preload("res://scripts/balance.gd")
 
 const WINDOW_SIZE: Vector2i = Vector2i(1280, 720)
 const WARMUP_SECONDS: float = 2.0
+const MIN_WARMUP_FRAMES: int = 30
 const DEFAULT_SECONDS: float = 15.0
 const MIN_SECONDS: float = 1.0
 const MAX_SECONDS: float = 600.0
@@ -149,7 +150,10 @@ func _process(delta: float) -> void:
         _drive_scenario(delta)
         _run_frames += 1
         var elapsed: float = float(Time.get_ticks_usec() - _phase_start_usec) / 1000000.0
-        if elapsed >= WARMUP_SECONDS:
+        # После старта окна первые кадры могут занять секунды (компиляция
+        # шейдеров/инициализация). Ждём и время, и минимальное число кадров,
+        # чтобы этот всплеск не попал в измеряемый участок.
+        if elapsed >= WARMUP_SECONDS and _run_frames >= MIN_WARMUP_FRAMES:
             _warmup_frames = _run_frames
             _phase = "measure"
             _phase_start_usec = Time.get_ticks_usec()
@@ -372,7 +376,7 @@ func _compute_metrics(times: PackedFloat64Array) -> Dictionary:
     var worst_count: int = maxi(1, int(floor(float(count) * 0.01)))
     var worst_sum: float = 0.0
     for i in range(worst_count):
-        worst_sum += float(sorted[i])
+        worst_sum += float(sorted[count - 1 - i])
     var low_1pct_fps: float = (1000.0 * float(worst_count) / worst_sum) if worst_sum > 0.0 else 0.0
     var p95_index: int = clampi(int(ceil(0.95 * float(count))) - 1, 0, count - 1)
     var p99_index: int = clampi(int(ceil(0.99 * float(count))) - 1, 0, count - 1)

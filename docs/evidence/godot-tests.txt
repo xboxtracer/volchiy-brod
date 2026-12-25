@@ -1,0 +1,30 @@
+Godot 4.8 stable (official), Windows 10, 25.12.2026
+Интеграционная ветка godot-migration; импорт res://assets выполнен без ошибок.
+
+test_balance.gd   exit 0   46 проверок, 0 провалов   TEST_BALANCE ok
+test_save.gd      exit 0  104 проверки, 0 провалов   SAVE_ROUNDTRIP ok; TEST_SAVE ok
+test_audio.gd     exit 0  254 проверки, 0 провалов   TEST_AUDIO ok
+test_slice.gd     exit 0  143 проверки, 0 провалов   TEST_SLICE ok
+test_benchmark.gd exit 0   23 проверки, 0 провалов   TEST_BENCHMARK ok
+playtest_visual.gd (окно 1280×720) exit 0  25 проверок, 0 провалов  PLAYTEST_VISUAL ok
+
+Экспорт: godot/build/windows/VolchiyBrod.exe
+  размер: 106099864 байт
+  SHA-256: 74C0F30C2E345A81B97C0E0BA5F96849BED176F2F4686F6844CC09DAFC2971A5
+  PCK встроен; Windows Desktop x86_64; Godot 4.8 stable; Compatibility.
+
+Benchmark: docs/evidence/godot-benchmark.json (запуск экспортированного .exe)
+  окно/viewport 1280×720, gl_compatibility, opengl3_angle, Intel HD Graphics 620
+  1059 кадров за 15.013 с после прогрева 123 кадра:
+  avg 70.54 FPS; 1% low 46.82 FPS; p95 16.434 мс; p99 18.69 мс; max 25.218 мс.
+
+Браузерная версия (из корня, после всех изменений):
+  node build.cjs       exit 0  Built index.html: 1138 KiB
+  node verify.cjs      exit 0  все проверки логики/рендеров прошли
+  node test.cjs start  exit 0
+  node test.cjs native exit 0
+  node test.cjs nogl   exit 0  backend: cpu
+  index.html не изменился после сборки; main и origin/main = 6bb8f4a.
+
+Примечание: test_audio.gd и test_slice.gd печатают нефатальные предупреждения Godot
+об объектах/ресурсах при завершении процесса (код 0). Звук на слух не проверялся.

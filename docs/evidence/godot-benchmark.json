@@ -1,0 +1,53 @@
+{
+  "ok": true,
+  "errors": [],
+  "timestamp": "2026-12-25T09:41:17Z",
+  "engine_version": "4.8-stable (official)",
+  "os": "Windows",
+  "renderer": "gl_compatibility",
+  "current_method": "gl_compatibility",
+  "rendering_driver": "opengl3_angle",
+  "adapter_name": "ANGLE (Intel, Intel(R) HD Graphics 620 (0x00005916) Direct3D11 vs_5_0 ps_5_0, D3D11-31.0.101.2140)",
+  "adapter_vendor": "Google Inc. (Intel)",
+  "window": {
+    "width": 1280,
+    "height": 720
+  },
+  "window_requested": {
+    "width": 1280,
+    "height": 720
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "screenshot": {
+    "path": "C:\\Users\\Курбатов\\new\\godot\\.tmp\\benchmark\\run2.png",
+    "width": 1280,
+    "height": 720,
+    "actual_viewport_size": [
+      1280,
+      720
+    ],
+    "resized": false
+  },
+  "vsync_disabled": true,
+  "warmup_seconds": 2.0,
+  "warmup_frames": 123,
+  "requested_seconds": 15.0,
+  "scenario": "автономный: сближение с волком, орбита камеры, удары; после победы/гибели — новый поход",
+  "low_1pct_definition": "средний FPS по самым медленным 1% кадров: 1000 * n / сумма их мс",
+  "p95_definition": "95-й процентиль времени кадра (ближайший ранг)",
+  "frames": 1059,
+  "duration_seconds": 15.013053,
+  "avg_fps": 70.5386172952296,
+  "avg_frame_ms": 14.1766317280453,
+  "low_1pct_fps": 46.8160410483048,
+  "low_1pct_frames": 10,
+  "p95_frame_ms": 16.434,
+  "p99_frame_ms": 18.69,
+  "median_frame_ms": 14.54,
+  "max_frame_ms": 25.218,
+  "min_frame_ms": 8.283,
+  "measured_duration_seconds": 15.013053
+}

@@ -2,31 +2,36 @@
 
 Отдельный проект Godot 4.8 (GDScript, Compatibility / `gl_compatibility`, без C#, аддонов и
 внешних зависимостей). Один чанк 64×64 м, воин от третьего лица, один волк, HUD, звук,
-сохранения и автономный benchmark. Браузерная версия в корне репозитория не затрагивается.
+сохранения, экспорт `.exe` и автономный benchmark. Браузерная версия в корне репозитория
+остаётся рабочей и этим проектом не затрагивается.
 
-> **Статус.** Фаза 1: код, аудио, тесты и документация написаны и закоммичены в ветку
-> `godot-code` **без запуска Godot** (тяжёлый слот был занят Blender-моделлером). Модели
-> `res://assets/models/*.glb` создаёт ветка `godot-art`; до их слияния проект работает на
-> примитивных запасных силуэтах. Результаты реального импорта, тестов, экспорта и FPS
-> появятся в [docs/godot-vertical-slice.md](../docs/godot-vertical-slice.md) после фазы 2.
+> **Статус на 25.12.2026.** Вертикальный срез работает: импорт GLB/WAV, 5 headless-тестов,
+> визуальный плейтест (25 проверок, 6 кадров 1280×720), экспорт Windows x64 и benchmark
+> выполнены. Итоги и ограничения — в [docs/godot-vertical-slice.md](../docs/godot-vertical-slice.md).
+> Это проба переноса, а не полная замена браузерной игры: XP, уровни, лут, экипировка, квесты,
+> другие враги, карта и survival-crafting в срез не входят.
 
 ## Быстрый старт (Windows PowerShell)
 
-Рабочий каталог — корень worktree (там, где лежит `godot/`).
+Рабочий каталог — корень репозитория (там, где лежит `godot/`). Пути ниже — для этой машины;
+на другой машине укажите свой путь к Godot 4.8 stable.
 
 ```powershell
 $Godot = 'C:\Users\Курбатов\Tools\Godot-4.8\Godot_v4.8-stable_win64_console.exe'
 
-# 1. Импорт ресурсов (GLB, WAV, SVG) — обязательно после слияния моделей.
+# 1. Импорт ресурсов (GLB, WAV, SVG) — нужен после изменения ассетов.
 & $Godot --headless --path godot --import
 
-# 2. Обычный запуск (окно 1280×720).
+# 2. Обычный запуск (окно 1280×720, Compatibility).
 & $Godot --path godot
+
+# 3. Готовый экспортированный файл (лежит локально, каталог build/ игнорируется git).
+& 'C:\Users\Курбатов\new\godot\build\windows\VolchiyBrod.exe'
 ```
 
-Запускать можно и GUI-редактором `Godot_v4.8-stable_win64.exe`, открыв `godot/project.godot`.
-Без импорта GLB будут использованы запасные силуэты, а `test_slice.gd` не пройдёт проверку
-моделей — это ожидаемо до `--import`.
+Без импорта GLB будут использованы примитивные запасные силуэты, а `test_slice.gd` не пройдёт
+проверку моделей — это ожидаемо до `--import`. Для сборки `.exe` нужны официальные шаблоны
+экспорта Godot 4.8 (установлены в `%APPDATA%\Godot\export_templates\4.8.stable`).
 
 ## Управление
 
@@ -44,7 +49,7 @@ $Godot = 'C:\Users\Курбатов\Tools\Godot-4.8\Godot_v4.8-stable_win64_cons
 | Esc | пауза, ползунки громкости, кнопки Продолжить / Сохранить / Загрузить |
 | Клик по сцене | вернуть захват мыши (после паузы, потери фокуса или выхода из окна) |
 
-Старт: детерминированный seed 1337, герой на тропе лицом на север (y=0° камеры), волк
+Старт: детерминированный seed 1337, герой на тропе лицом на север (yaw камеры 0), волк
 впереди на тропе в пределах видимости. Победа — волк убит за 3 удара воина (20 урона при
 60 HP); герой погибает от 6 ударов волка (18 урона при 100 HP). Числа и формула — только в
 `scripts/balance.gd`. После победы пишется автосейв в отдельный файл, после гибели — экран
@@ -56,7 +61,7 @@ $Godot = 'C:\Users\Курбатов\Tools\Godot-4.8\Godot_v4.8-stable_win64_cons
 узлу `SwordPivot`, а если его нет в модели — Tween по корню модели (без правки GLB).
 Волк проходит `idle → chase → windup → recover → dead`, бьёт только если в момент удара
 цель в пределах 2.6 м (уход за время замаха = промах), обходит круговые препятствия
-локальными пробами и не застревает на прямой.
+локальными пробами.
 
 ## Структура
 
@@ -69,7 +74,7 @@ godot/
     balance.gd           единый источник боевых чисел, формула урона, валидатор целей
     save_system.gd       JSON v1: атомарная запись, .bak, отказ новой версии, валидация
     world_chunk.gd       чанк 64×64: рельеф/тропа/цвета, GLB, свет, небо, туман, препятствия
-    model_library.gd     загрузка GLB и запасные силуэты
+    model_library.gd     загрузка GLB (нормализует корень NorthTractAssets → Pine/Warrior/…)
     player.gd            герой: движение, удар, дуга, Tween-SwordPivot, урон
     wolf.gd              один волк: агрессия, погоня, удар по дистанции, смерть
     camera_rig.gd        орбитальная камера, ограничения, тряска
@@ -80,12 +85,17 @@ godot/
     input_actions.gd     runtime-гарантия действий ввода (страховка к project.godot)
     world_constants.gd   границы чанка, коридор тропы, стартовые позиции
   assets/audio/          20 оригинальных WAV (PCM 16 бит, 44100 Гц), сгенерированы Node
-  assets/models/         *.glb приходят из ветки godot-art (не создаются здесь)
+  assets/models/         5 оригинальных GLB из ветки godot-art + .import
   tools/gen_audio.mjs    детерминированный синтезатор WAV
   tools/gen_input_map.mjs генератор секции [input] для project.godot
-  tests/                 test_balance, test_save, test_audio, test_slice, test_support
+  tests/
+    test_balance.gd, test_save.gd, test_audio.gd, test_slice.gd,
+    test_benchmark.gd, test_support.gd, playtest_visual.gd
   README.md              этот файл
-docs/godot-vertical-slice.md — отчёт/журнал среза, контракт, чек-листы навыков
+art-source/blender/      исходник .blend, скрипты сборки/проверки и превью (см. docs/godot-art.md)
+docs/godot-vertical-slice.md — итоговый отчёт, журнал Game Loop и ограничения
+docs/evidence/           JSON/PNG финального benchmark
+docs/images/             превью ассетов и кадры визуального плейтеста
 ```
 
 ## Сохранения
@@ -129,61 +139,69 @@ docs/godot-vertical-slice.md — отчёт/журнал среза, контр�
 
 ## Автотесты (headless, GDScript, `extends SceneTree`)
 
-Из корня worktree (перед первым прогоном нужен `--import`):
+Из корня репозитория (перед первым прогоном нужен `--import`):
 
 ```powershell
 & $Godot --headless --path godot --script res://tests/test_balance.gd
 & $Godot --headless --path godot --script res://tests/test_save.gd
 & $Godot --headless --path godot --script res://tests/test_audio.gd
 & $Godot --headless --path godot --script res://tests/test_slice.gd
+& $Godot --headless --path godot --script res://tests/test_benchmark.gd
 ```
 
 Успех — код возврата 0 и маркеры `TEST_BALANCE ok`, `SAVE_ROUNDTRIP ok` (плюс `TEST_SAVE ok`),
-`TEST_AUDIO ok`, `TEST_SLICE ok`. Провал — `FAIL` и код 1. Тесты не используют GUI-ввод
-(кроме `Input.action_press` и синтетического `InputEventAction("pause")` для Esc) и не
+`TEST_AUDIO ok`, `TEST_SLICE ok`, `TEST_BENCHMARK ok`. Провал — `FAIL` и код 1. Тесты не
+используют GUI-ввод (кроме `Input.action_press` и синтетического `InputEventAction`) и не
 читают/не пишут реальные слоты: только `user://test_saves/...` с уборкой в конце.
-`test_slice.gd` после `--import` требует настоящие GLB (source == `glb`) и проверяет
-корни `Warrior`, `Wolf`, `Pine`, `Rock`, `Campfire`; отсутствие `SwordPivot` — не провал
-(печатается, что включена запасная анимация по корню модели).
+`test_slice.gd` требует после `--import` настоящие GLB (source == `glb`) и проверяет
+корни `Warrior`, `Wolf`, `Pine`, `Rock`, `Campfire`; `SwordPivot` найден в `warrior.glb`.
+`test_audio.gd` и `test_slice.gd` при выходе печатают предупреждения Godot об оставшихся
+объектах/ресурсах (код 0, проверки пройдены); это известный технический долг тестов.
+
+### Визуальный плейтест в окне 1280×720
+
+```powershell
+& $Godot --path godot --script res://tests/playtest_visual.gd
+```
+
+Скрипт сам проходит сцену игровыми действиями (движение, мышь, удар, три удара до победы,
+R, F5/F9, Esc), печатает 25 проверок и сохраняет 6 PNG в `godot/.tmp/playtest/` (каталог
+игнорируется git). Успех — `PLAYTEST_VISUAL ok`. Он не использует пользовательские слоты и
+не удерживает указатель мыши между шагами. Это автоматизированный внутриигровой плейтест,
+а не ручное управление физической мышью.
 
 ## Экспорт и benchmark
 
-Шаблоны экспорта Godot 4.8 должны быть установлены (их ставит/докачивает лид; в проекте
-нет своих шаблонов и плагинов). Из корня worktree:
+Шаблоны экспорта Godot 4.8 должны быть установлены. Каталог `godot/build/windows` нужно
+создать заранее — иначе Godot 4.8 сообщает «Указанный путь экспорта не существует».
 
 ```powershell
+New-Item -ItemType Directory -Force -Path godot\build\windows | Out-Null
 & $Godot --headless --path godot --export-release "Windows Desktop" build/windows/VolchiyBrod.exe
-# результат: godot\build\windows\VolchiyBrod.exe (PCK встроен, x86_64, release)
+# результат: godot\build\windows\VolchiyBrod.exe (PCK встроен, x86_64, release, ~101 МиБ)
 ```
 
 Замер (после `--` идут пользовательские аргументы; vsync отключается кодом, окно 1280×720,
-рендер Compatibility из `project.godot`, 2 с прогрева, затем автономный сценарий: сближение
-с волком, движение камеры, удары, новый поход после победы/гибели):
+рендер Compatibility из `project.godot`, 2 с прогрева и минимум 30 кадров, затем автономный
+сценарий: сближение с волком, движение камеры, удары, новый поход после победы/гибели):
 
 ```powershell
-$exe = 'C:\Users\Курбатов\new\.worktrees\godot-code\godot\build\windows\VolchiyBrod.exe'
-& $exe -- --benchmark --benchmark-seconds=15 --benchmark-output=C:\abs\bench.json --benchmark-screenshot=C:\abs\bench.png
+$exe = 'C:\Users\Курбатов\new\godot\build\windows\VolchiyBrod.exe'
+& $exe -- --benchmark --benchmark-seconds=15 `
+  --benchmark-output=C:\Users\Курбатов\new\docs\evidence\godot-benchmark.json `
+  --benchmark-screenshot=C:\Users\Курбатов\new\docs\evidence\godot-benchmark.png
 ```
 
 Код 0 — JSON и PNG записаны; иначе 1 и `BENCHMARK_FAIL ...` в stderr. Скриншот берётся из
 `get_viewport().get_texture().get_image()` после `RenderingServer.frame_post_draw` и
-сохраняется 1280×720 (если реальный размер viewport иной — он записывается в JSON и
-изображение масштабируется; при обычном запуске окно 1280×720). JSON содержит:
+сохраняется 1280×720. JSON содержит:
 `avg_fps`, `low_1pct_fps` (средний FPS по самым медленным 1% кадров = 1000·n/Σмс),
 `p95_frame_ms`, `p99_frame_ms`, `median_frame_ms`, `max_frame_ms`, `avg_frame_ms`, `frames`,
 `duration_seconds`, `measured_duration_seconds`, `warmup_seconds`, `warmup_frames`,
 `window`, `viewport`, `window_requested`, `renderer`, `current_method`, `rendering_driver`,
 `adapter_name`, `adapter_vendor`, `engine_version`, `os`, `timestamp`, `screenshot`, `ok`,
-`errors`. Benchmark не читает и не пишет реальные сохранения (победа в замере не вызывает
-автосейв), не захватывает мышь и не зависит от GUI-ввода. Обычный запуск benchmark-режим
-не включает.
-
-Пример проверки параметров без запуска окна (headless завершится ошибкой скриншота — это
-ожидаемо, но JSON с `ok:false` и текст ошибки покажут разбор аргументов):
-
-```powershell
-& $Godot --headless --path godot -- --benchmark --benchmark-seconds=3 --benchmark-output=C:\abs\bench.json
-```
+`errors`. Benchmark не читает и не пишет реальные сохранения, не захватывает мышь и не
+зависит от GUI-ввода. Обычный запуск benchmark-режим не включает.
 
 ## Вне рамок среза
 

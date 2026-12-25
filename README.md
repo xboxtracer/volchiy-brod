@@ -55,6 +55,10 @@ F3 показывает режим (WEBGL2, WEBGL или CPU). Чтобы вру
 
 Правила работы агента с проектом — в [AGENTS.md](AGENTS.md). Выбранные внешние материалы по геймдеву и правила их использования записаны в [docs/selected-gamedev-skills.md](docs/selected-gamedev-skills.md).
 
+## Проба Godot
+
+В ветке `godot-migration` начат отдельный вертикальный срез в папке `godot/`: Godot 4.8, Compatibility, воин от третьего лица, один волк, один удар, чанк 64×64 м, сохранение v1, звук и экспорт Windows `.exe`. Запуск и команды — в [godot/README.md](godot/README.md), итоги, FPS и ограничения — в [docs/godot-vertical-slice.md](docs/godot-vertical-slice.md), модели и исходники Blender — в [docs/godot-art.md](docs/godot-art.md). Это проба переноса, а не полная замена игры: браузерная сборка в корне остаётся рабочей и не изменялась.
+
 ## Лицензия
 
 Код игры распространяется по лицензии MIT — см. [LICENSE](LICENSE). У сторонних библиотек свои лицензии: Three.js и BufferGeometryUtils — MIT, Spectral — SIL Open Font License; их тексты находятся в каталоге `vendor`.
