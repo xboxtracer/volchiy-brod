@@ -20,6 +20,7 @@ const BenchmarkRunnerScript = preload("res://scripts/benchmark_runner.gd")
 const InputActions = preload("res://scripts/input_actions.gd")
 const Quality = preload("res://scripts/quality.gd")
 const Display = preload("res://scripts/display.gd")
+const GameOptions = preload("res://scripts/game_options.gd")
 const WC = preload("res://scripts/world_constants.gd")
 
 const DEFAULT_SEED: int = 1337
@@ -51,6 +52,7 @@ var _benchmark: Node = null
 var _quality_id: String = Quality.DEFAULT_PRESET
 var _fullscreen: bool = false
 var _resolution: Vector2i = Display.DEFAULT_RESOLUTION
+var _autosave_enabled: bool = GameOptions.DEFAULT_AUTOSAVE
 
 
 func _enter_tree() -> void:
@@ -59,6 +61,7 @@ func _enter_tree() -> void:
     var cli_quality: String = Quality.parse_cli_quality(OS.get_cmdline_user_args())
     _quality_id = cli_quality if cli_quality != "" else Quality.load_settings(settings_path)
     _load_display_config()
+    _autosave_enabled = bool(GameOptions.load_settings(settings_path)["autosave"])
     if _benchmark_active():
         if _benchmark_config.errors.is_empty():
             BenchmarkRunnerScript.apply_display_config(get_window(), _benchmark_config.size)
@@ -208,6 +211,50 @@ func set_resolution(size: Vector2i, persist: bool = true) -> bool:
     _resolution = Display.normalize_resolution(size)
     _apply_display(persist)
     return true
+
+
+# ---------------------------------------------------------------------------
+# Игровые опции: автосохранение и выход из игры
+# ---------------------------------------------------------------------------
+
+func is_autosave_enabled() -> bool:
+    return _autosave_enabled
+
+
+## Включить/выключить автосохранение. Настройка хранится отдельно от слотов и не
+## меняет уже записанные файлы; при следующем событии автосейва запись либо есть,
+## либо её нет.
+func set_autosave(value: bool, persist: bool = true) -> void:
+    _autosave_enabled = value
+    if persist and not GameOptions.save_settings(settings_path, _autosave_enabled):
+        if hud != null:
+            hud.show_status("Не удалось сохранить настройку автосохранения.", 5.0)
+    if hud != null:
+        hud.sync_autosave_ui()
+        hud.show_status("Автосохранение включено." if _autosave_enabled else "Автосохранение выключено.", 3.0)
+
+
+## Записать отдельный слот автосейва (никогда не трогает ручной слот).
+func _write_autosave() -> Dictionary:
+    return SaveSystem.save_atomic(autosave_path, capture_snapshot())
+
+
+## Подготовить выход: сохранить текущий поход в автосейв, если он включён и поход
+## идёт. После победы (автосейв уже записан) и после гибели повторно не пишем.
+func prepare_quit() -> void:
+    if _benchmark_active() or _game_over or not _autosave_enabled:
+        return
+    _write_autosave()
+
+
+## Кнопка «Выйти из игры» в паузе: по возможности сохранить и завершить процесс.
+func quit_game() -> void:
+    if _benchmark_active():
+        return
+    prepare_quit()
+    if audio_director != null:
+        audio_director.play_cue("ui_confirm")
+    get_tree().quit()
 
 
 func _wire_signals() -> void:
@@ -551,13 +598,16 @@ func _on_wolf_died() -> void:
     audio_director.play_cue("victory")
     camera_rig.shake(0.16, 0.22)
 
-    var subtitle: String = "Автосейв записан · R — новый поход"
+    var subtitle: String = "R — новый поход"
     if _benchmark_active():
-        subtitle = "R — новый поход"
         hud.show_status("Победа в замере.", 2.0)
+    elif not _autosave_enabled:
+        subtitle = "Автосейв выключен · R — новый поход"
+        hud.show_status("Победа! Автосохранение выключено — запись не сделана.", 5.0)
     else:
-        var autosave_result: Dictionary = SaveSystem.save_atomic(autosave_path, capture_snapshot())
+        var autosave_result: Dictionary = _write_autosave()
         if bool(autosave_result.get("ok", false)):
+            subtitle = "Автосейв записан · R — новый поход"
             hud.show_status("Победа! Автосейв записан в отдельный слот.", 5.0)
         else:
             subtitle = "Автосейв не удался · R — новый поход"

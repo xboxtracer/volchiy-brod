@@ -47,6 +47,9 @@ var quality_note_label: Label = null
 var fullscreen_check: CheckBox = null
 var resolution_option: OptionButton = null
 var display_note_label: Label = null
+var autosave_check: CheckBox = null
+var autosave_note_label: Label = null
+var quit_button: Button = null
 var sliders: Dictionary = {}
 var percent_labels: Dictionary = {}
 
@@ -127,6 +130,7 @@ func show_pause(open: bool) -> void:
         _sync_sliders()
         sync_quality_ui()
         sync_display_ui()
+        sync_autosave_ui()
         if resume_button != null:
             resume_button.grab_focus()
 
@@ -385,15 +389,8 @@ func _build_pause_menu() -> void:
     fullscreen_label.custom_minimum_size = Vector2(142.0, 0.0)
     fullscreen_row.add_child(fullscreen_label)
 
-    fullscreen_check = CheckBox.new()
+    fullscreen_check = _make_check("Включить")
     fullscreen_check.name = "FullscreenCheck"
-    fullscreen_check.text = "Включить"
-    fullscreen_check.focus_mode = Control.FOCUS_ALL
-    fullscreen_check.add_theme_font_size_override("font_size", 15)
-    fullscreen_check.add_theme_icon_override("checked", _check_icon(true))
-    fullscreen_check.add_theme_icon_override("unchecked", _check_icon(false))
-    fullscreen_check.add_theme_icon_override("checked_disabled", _check_icon(true))
-    fullscreen_check.add_theme_icon_override("unchecked_disabled", _check_icon(false))
     fullscreen_check.toggled.connect(_on_fullscreen_toggled)
     fullscreen_row.add_child(fullscreen_check)
 
@@ -423,6 +420,28 @@ func _build_pause_menu() -> void:
 
     pause_box.add_child(HSeparator.new())
 
+    var autosave_row: HBoxContainer = HBoxContainer.new()
+    autosave_row.name = "AutosaveRow"
+    autosave_row.add_theme_constant_override("separation", 10)
+    pause_box.add_child(autosave_row)
+
+    var autosave_label: Label = _make_label("Автосохранение", 15, TEXT_COLOR)
+    autosave_label.custom_minimum_size = Vector2(142.0, 0.0)
+    autosave_row.add_child(autosave_label)
+
+    autosave_check = _make_check("Включить")
+    autosave_check.name = "AutosaveCheck"
+    autosave_check.toggled.connect(_on_autosave_toggled)
+    autosave_row.add_child(autosave_check)
+
+    autosave_note_label = _make_label("", 13, MUTED_COLOR)
+    autosave_note_label.name = "AutosaveNote"
+    autosave_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    pause_box.add_child(autosave_note_label)
+    sync_autosave_ui()
+
+    pause_box.add_child(HSeparator.new())
+
     var buttons: HBoxContainer = HBoxContainer.new()
     buttons.name = "PauseButtons"
     buttons.add_theme_constant_override("separation", 10)
@@ -437,6 +456,11 @@ func _build_pause_menu() -> void:
     resume_button.pressed.connect(_on_resume_pressed)
     save_button.pressed.connect(_on_save_pressed)
     load_button.pressed.connect(_on_load_pressed)
+
+    quit_button = _make_button("Выйти из игры")
+    quit_button.name = "QuitButton"
+    quit_button.pressed.connect(_on_quit_pressed)
+    pause_box.add_child(quit_button)
 
     var footer: Label = _make_label("Esc — вернуться в игру. F5 и F9 работают и в паузе.", 13, MUTED_COLOR)
     footer.horizontal_alignment = HORIZONTAL_ALIGNMENT_CENTER
@@ -556,6 +580,19 @@ func _make_button(text_value: String) -> Button:
     button.add_theme_font_size_override("font_size", 16)
     button.focus_mode = Control.FOCUS_ALL
     return button
+
+
+## Галочка со своими светлыми иконками (штатная иконка тёмной темы не видна).
+func _make_check(text_value: String) -> CheckBox:
+    var check: CheckBox = CheckBox.new()
+    check.text = text_value
+    check.focus_mode = Control.FOCUS_ALL
+    check.add_theme_font_size_override("font_size", 15)
+    check.add_theme_icon_override("checked", _check_icon(true))
+    check.add_theme_icon_override("unchecked", _check_icon(false))
+    check.add_theme_icon_override("checked_disabled", _check_icon(true))
+    check.add_theme_icon_override("unchecked_disabled", _check_icon(false))
+    return check
 
 
 ## Светлая иконка галочки: тёмная тема рисует штатную иконку почти чёрной, на
@@ -741,3 +778,29 @@ func _on_resolution_selected(index: int) -> void:
     var size: Vector2i = resolution_option.get_item_metadata(index)
     if not game.set_resolution(size, true):
         sync_display_ui()
+
+
+func sync_autosave_ui() -> void:
+    if not built or autosave_check == null:
+        return
+    if game == null:
+        return
+    var enabled: bool = game.is_autosave_enabled()
+    autosave_check.set_pressed_no_signal(enabled)
+    if autosave_note_label != null:
+        if enabled:
+            autosave_note_label.text = "Пишет только отдельный слот автосейва — при победе и при выходе. Ручной слот (F5) не трогает."
+        else:
+            autosave_note_label.text = "Автосохранение выключено: слот автосейва не записывается. Ручной слот (F5) работает."
+
+
+func _on_autosave_toggled(pressed: bool) -> void:
+    if game == null:
+        return
+    game.set_autosave(pressed, true)
+
+
+func _on_quit_pressed() -> void:
+    if game == null:
+        return
+    game.quit_game()
