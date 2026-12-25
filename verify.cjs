@@ -37,6 +37,40 @@ for(const [action,combo,cut] of [['light',0,true],['light',1,true],['light',2,fa
   rig.animate(1/60,{action,combo,progress:.5});const blade=new THREE.Vector3(0,1,0).applyQuaternion(hand.quaternion);
   if(cut){assert(blade.z<-.7&&blade.y<-.2,'diagonal cut '+combo+' '+blade.toArray().map(v=>v.toFixed(2)));}else{assert(blade.z<-.96,'thrust '+action+' '+blade.z.toFixed(2));}
 }
+// Axe: head-up carry, two hands on the haft without a shield, one hand with a
+// shield. The light series, heavy slam and rush are chopping arcs, never thrusts.
+const axeRig=lib.actors.makeHuman('hero');axeRig.equip('leather','axe',false);
+function axePose(rig,state,steps=0){
+  for(let i=0;i<steps;i++)rig.animate(1/60,state);rig.animate(0,state);
+  const right=rig.root.getObjectByName('hand.R'),left=rig.root.getObjectByName('hand.L');
+  const axis=new THREE.Vector3(0,1,0).applyQuaternion(right.quaternion),edge=new THREE.Vector3(1,0,0).applyQuaternion(right.quaternion);
+  const off=left.position.clone().sub(right.position),along=off.dot(axis),perp=off.clone().addScaledVector(axis,-along).length();
+  return {right,left,axis,edge,along,perp,headY:right.position.y+50*axis.y+12*edge.y};
+}
+let ax=axePose(axeRig,{action:'idle',progress:0});
+assert(ax.axis.y>.4&&ax.headY>ax.right.position.y+8,'axe must be carried head-up');
+assert(ax.perp<.05&&ax.along<-19&&ax.along>-25,'left hand must grip the haft below the right');
+assert(ax.left.quaternion.angleTo(ax.right.quaternion)<.01,'left fist must follow the haft');
+ax=axePose(axeRig,{action:'idle',progress:0,lock:true},40);
+assert(ax.axis.y>.55&&ax.perp<.05,'two-handed guard must keep both hands on the haft');
+for(const [action,combo] of [['light',0],['light',1],['light',2],['heavy',0],['lunge',0]]){
+  ax=axePose(axeRig,{action,combo,progress:.5,lock:true});
+  assert(ax.perp<.08,'axe '+action+' '+combo+' lost the second hand');
+  assert(ax.axis.z>-.8,'axe '+action+' '+combo+' must not become a thrust');
+  if(action==='heavy'||combo===2)assert(ax.axis.y<-.5&&ax.edge.y<-.5,'overhead axe blow must drive the head down');
+  else assert(ax.edge.z<-.1&&ax.edge.y<-.5,'horizontal axe cut must lead with its edge');
+}
+const shieldAxe=lib.actors.makeHuman('hero');shieldAxe.equip('leather','axe',true);
+ax=axePose(shieldAxe,{action:'idle',progress:0});
+assert(ax.axis.y>.8&&ax.headY>ax.right.position.y+30&&ax.perp>10,'shielded axe must be carried upright in one hand');
+ax=axePose(shieldAxe,{action:'idle',progress:0,block:true},40);
+assert(ax.axis.y>.8&&ax.perp>10,'shielded axe must stay one-handed in guard');
+ax=axePose(shieldAxe,{action:'light',progress:.5,combo:0});
+assert(ax.perp>10&&ax.edge.z<-.1&&ax.axis.z>-.8,'one-handed axe chop');
+ax=axePose(axeRig,{action:'idle',progress:0,lock:true});assert(ax.perp<.05);
+axeRig.equip('leather','axe',true);ax=axePose(axeRig,{action:'idle',progress:0,lock:true});assert(ax.perp>10,'shield must release the second axe hand');
+axeRig.equip('leather','axe',false);ax=axePose(axeRig,{action:'idle',progress:0,lock:true});assert(ax.perp<.05,'removing the shield must return the second hand to the haft');
+console.log('Axe carry, two-handed grip, shield switch and chopping moves OK');
 assert.equal(W.bounds.right-W.bounds.left,1660);assert.equal(W.bounds.bottom-W.bounds.top,4100);
 assert.equal(s.armor,'none');assert.equal(s.shield,false);assert.equal(s.weapon,'sword');
 for(const e of g.enemies){assert(Number.isFinite(e.pos.x)&&Number.isFinite(e.pos.z));assert(e.pos.distanceTo(g.p)>40);}
