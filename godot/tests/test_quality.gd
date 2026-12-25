@@ -1,10 +1,13 @@
 extends SceneTree
-## Профили качества: данные, CLI, отдельный settings.cfg, применение к сцене и HUD.
+## Настройки видео: профили качества, а также режим отображения (полный экран и
+## разрешение). Проверяются данные, CLI, общий settings.cfg, применение к сцене
+## и HUD.
 ## Запуск: godot --headless --path godot --script res://tests/test_quality.gd
 ## Пользовательские слоты и настройки не читаются и не изменяются.
 
 const TestSupport = preload("res://tests/test_support.gd")
 const Quality = preload("res://scripts/quality.gd")
+const Display = preload("res://scripts/display.gd")
 
 const REQUIRED: Array = [
     "title", "note", "render_scale", "msaa", "shadow_atlas", "shadow_splits",
@@ -113,12 +116,74 @@ func _test_cli_and_settings() -> void:
     DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
+func _test_display_data() -> void:
+    print("--- режим отображения: данные, CLI и общий файл ---")
+    _check(Display.DEFAULT_RESOLUTION == Vector2i(1280, 720), "разрешение по умолчанию 1280×720")
+    _check(Display.RESOLUTIONS.size() >= 5, "список типовых разрешений не пуст")
+    var ascending: bool = true
+    for i in range(1, Display.RESOLUTIONS.size()):
+        var a: Vector2i = Display.RESOLUTIONS[i - 1]
+        var b: Vector2i = Display.RESOLUTIONS[i]
+        if a.x * a.y >= b.x * b.y:
+            ascending = false
+    _check(ascending, "типовые разрешения идут по возрастанию площади")
+    _check(Display.RESOLUTIONS.has(Vector2i(1280, 720)) and Display.RESOLUTIONS.has(Vector2i(1920, 1080)) and Display.RESOLUTIONS.has(Vector2i(2560, 1440)), "в списке есть 720p/1080p/1440p")
+    _check(Display.label_of(Vector2i(1920, 1080)) == "1920 × 1080", "подпись разрешения 1920 × 1080")
+    _check(Display.format_value(Vector2i(1280, 720)) == "1280x720", "запись разрешения в файл 1280x720")
+
+    _check(Display.parse_value("1920x1080") == Vector2i(1920, 1080), "parse_value 1920x1080")
+    _check(Display.parse_value(" 1280 X 720 ") == Vector2i(1280, 720), "parse_value допускает пробелы и заглавный X")
+    for bad in ["", "1920", "1920x", "x1080", "abcx1080", "1920x1080x2", "319x1080", "1920x179", "7681x1080", "1920x4321", "99999x1080"]:
+        _check(Display.parse_value(String(bad)) == Vector2i.ZERO, "parse_value отвергает '%s'" % String(bad))
+    _check(Display.is_allowed(Vector2i(320, 180)) and Display.is_allowed(Vector2i(7680, 4320)), "границы 320×180..7680×4320 допустимы")
+    _check(not Display.is_allowed(Vector2i(319, 180)) and not Display.is_allowed(Vector2i(1280, 179)), "значения за границами недопустимы")
+    _check(Display.normalize_resolution(Vector2i(0, 0)) == Display.DEFAULT_RESOLUTION, "недопустимое разрешение нормализуется в 1280×720")
+    _check(Display.index_of(Vector2i(1920, 1080)) >= 0 and Display.index_of(Vector2i(1921, 1080)) < 0, "index_of находит только точное совпадение")
+
+    var empty_cli: Dictionary = Display.parse_cli(PackedStringArray([]))
+    _check(empty_cli["fullscreen"] == null and empty_cli["resolution"] == null, "CLI без аргументов ничего не задаёт")
+    _check((Display.parse_cli(PackedStringArray(["--benchmark", "--fullscreen"]))["fullscreen"]) == true, "--fullscreen включает режим")
+    _check((Display.parse_cli(PackedStringArray(["--windowed"]))["fullscreen"]) == false, "--windowed выключает режим")
+    _check((Display.parse_cli(PackedStringArray(["--resolution=1920x1080"]))["resolution"]) == Vector2i(1920, 1080), "--resolution=1920x1080 разобран")
+    _check((Display.parse_cli(PackedStringArray(["--resolution", "1600x900"]))["resolution"]) == Vector2i(1600, 900), "--resolution 1600x900 разобран")
+    var last_wins: Dictionary = Display.parse_cli(PackedStringArray(["--fullscreen", "--windowed", "--resolution=1280x720", "--resolution=2560x1440"]))
+    _check(last_wins["fullscreen"] == false and last_wins["resolution"] == Vector2i(2560, 1440), "берётся последнее значение аргумента")
+    var bad_res: Dictionary = Display.parse_cli(PackedStringArray(["--resolution=9999x9999"]))
+    _check(bad_res["resolution"] == null and (bad_res["errors"] as Array).size() == 1, "неверное --resolution даёт ошибку и не задаёт значение")
+    var gap_cli: Dictionary = Display.parse_cli(PackedStringArray(["--resolution", "--fullscreen"]))
+    _check(gap_cli["resolution"] == null and gap_cli["fullscreen"] == true and (gap_cli["errors"] as Array).is_empty(), "голый --resolution не поглощает следующий ключ")
+
+    var path: String = TestSupport.TEST_DIR.path_join("display_settings.cfg")
+    var defaults: Dictionary = Display.load_settings(path)
+    _check(defaults["fullscreen"] == false and defaults["resolution"] == Vector2i(1280, 720), "отсутствующий файл → оконный 1280×720")
+    _check(Display.save_settings(path, true, Vector2i(1920, 1080)), "save_settings(true, 1920×1080)")
+    var loaded: Dictionary = Display.load_settings(path)
+    _check(loaded["fullscreen"] == true and loaded["resolution"] == Vector2i(1920, 1080), "round-trip режима и разрешения")
+    _check(Quality.save_settings(path, "high"), "quality.save_settings в тот же файл")
+    var after_quality: Dictionary = Display.load_settings(path)
+    _check(after_quality["fullscreen"] == true and after_quality["resolution"] == Vector2i(1920, 1080), "качество не стёрло режим и разрешение")
+    _check(Display.save_settings(path, false, Vector2i(1600, 900)), "display.save_settings после качества")
+    _check(Quality.load_settings(path) == "high", "режим не стёр профиль качества")
+
+    TestSupport.write_text(path, "[audio]\nmaster=0.5\n[video]\nquality=\"low\"\n")
+    _check(Display.save_settings(path, true, Vector2i(1920, 1080)), "запись в файл с чужой секцией")
+    var cfg: ConfigFile = ConfigFile.new()
+    _check(cfg.load(path) == OK and is_equal_approx(float(cfg.get_value("audio", "master", 0.0)), 0.5), "чужая секция audio не потеряна")
+    TestSupport.write_text(path, "[video]\nfullscreen=\"да\"\nresolution=\"не число\"\n")
+    var broken: Dictionary = Display.load_settings(path)
+    _check(broken["fullscreen"] == false and broken["resolution"] == Vector2i(1280, 720), "повреждённые значения → значения по умолчанию")
+    TestSupport.write_text(path, "это не INI {{{")
+    _check(Display.load_settings(path)["resolution"] == Vector2i(1280, 720), "повреждённый файл → 1280×720, без падения")
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
 func _run() -> void:
     TestSupport.clean_test_dir()
     TestSupport.ensure_test_dir()
-    print("=== test_quality: профили качества ===")
+    print("=== test_quality: профили качества и режим отображения ===")
     _test_presets()
     _test_cli_and_settings()
+    _test_display_data()
 
     print("--- применение к настоящей сцене и HUD ---")
     var packed: PackedScene = load("res://scenes/main.tscn")
@@ -217,6 +282,60 @@ func _run() -> void:
     await process_frame
     _check(not _game.is_paused() and _game.get_quality_id() == "low", "после снятия паузы выбран low")
 
+    print("--- режим отображения в сцене и меню ---")
+    var window: Window = _game.get_window()
+    _check(not _game.is_fullscreen(), "по умолчанию оконный режим")
+    _check(_game.get_resolution() == Vector2i(1280, 720), "по умолчанию разрешение 1280×720")
+    _check(window.size == Vector2i(1280, 720) and Vector2i(window.get_visible_rect().size) == Vector2i(1280, 720), "окно и viewport равны разрешению")
+    _check(hud.fullscreen_check != null and hud.resolution_option != null, "в паузе есть галочка полного экрана и список разрешений")
+    _check(hud.resolution_option.item_count >= 5, "в списке разрешений не меньше пяти пунктов")
+
+    var hp_before_display: int = int(_game.player.hp)
+    var wolf_before_display: int = int(_game.wolf.hp)
+    var kills_before_display: int = int(_game.kills)
+
+    _check(_game.set_resolution(Vector2i(1920, 1080)), "set_resolution(1920×1080) принят")
+    await process_frame
+    _check(_game.get_resolution() == Vector2i(1920, 1080), "разрешение обновлено")
+    _check(window.size == Vector2i(1920, 1080) and Vector2i(window.get_visible_rect().size) == Vector2i(1920, 1080), "окно и viewport 1920×1080 без масштабирования")
+    _check(Display.load_settings(_game.settings_path)["resolution"] == Vector2i(1920, 1080), "разрешение сохранено в settings.cfg")
+    _check(Quality.load_settings(_game.settings_path) == _game.get_quality_id(), "разрешение не стёрло профиль качества")
+    _check(not FileAccess.file_exists(_game.save_path), "смена разрешения не создаёт слот сохранения")
+
+    _check(not _game.set_resolution(Vector2i(100, 100)), "недопустимое разрешение отвергнуто")
+    _check(_game.get_resolution() == Vector2i(1920, 1080), "после отказа разрешение не изменилось")
+
+    _game.set_fullscreen(true, true)
+    await process_frame
+    _check(_game.is_fullscreen(), "set_fullscreen(true) включил режим")
+    _check(Vector2i(window.get_visible_rect().size) == Vector2i(1920, 1080), "в полном экране viewport остаётся разрешением отрисовки")
+    var saved_display: Dictionary = Display.load_settings(_game.settings_path)
+    _check(saved_display["fullscreen"] == true and saved_display["resolution"] == Vector2i(1920, 1080), "полный экран сохранён без потери разрешения")
+
+    _game.set_fullscreen(false, true)
+    await process_frame
+    _check(not _game.is_fullscreen(), "set_fullscreen(false) выключил режим")
+    _check(window.size == Vector2i(1920, 1080), "возврат в окно восстанавливает размер")
+
+    _check(int(_game.player.hp) == hp_before_display and int(_game.wolf.hp) == wolf_before_display and int(_game.kills) == kills_before_display, "смена режима не меняет HP/врагов/kills")
+
+    # Выбор в меню — тот же путь, что у игрока.
+    hud.sync_display_ui()
+    _check(hud.fullscreen_check.button_pressed == false, "галочка отражает оконный режим")
+    var index_1080: int = -1
+    for i in range(hud.resolution_option.item_count):
+        if hud.resolution_option.get_item_metadata(i) == Vector2i(1920, 1080):
+            index_1080 = i
+    _check(index_1080 >= 0, "в меню есть пункт 1920×1080")
+    hud.resolution_option.select(index_1080)
+    hud.resolution_option.item_selected.emit(index_1080)
+    _check(_game.get_resolution() == Vector2i(1920, 1080), "выбор разрешения в меню применяется")
+    hud.fullscreen_check.set_pressed_no_signal(false)
+    hud.fullscreen_check.toggled.emit(true)
+    _check(_game.is_fullscreen(), "галочка полного экрана включает режим")
+    hud.fullscreen_check.toggled.emit(false)
+    _check(not _game.is_fullscreen(), "снятие галочки возвращает оконный режим")
+
     _game.queue_free()
     _game = null
     await process_frame
@@ -234,6 +353,9 @@ func _run() -> void:
     _check(is_equal_approx(_game.get_viewport().scaling_3d_scale, 0.8), "после перезапуска применён масштаб 3D 0.8×")
     _check(is_equal_approx(float(_game.camera_rig.camera.far), 140.0), "после перезапуска применена дальность камеры 140")
     _check(_game.hud.quality_option.selected == 0, "HUD после перезапуска показывает низкий профиль")
+    _check(_game.get_resolution() == Vector2i(1920, 1080) and not _game.is_fullscreen(), "после перезапуска подхвачено сохранённое разрешение и окно")
+    _check(_game.get_window().size == Vector2i(1920, 1080), "после перезапуска окно 1920×1080")
+    _check(_game.hud.resolution_option.item_count >= 5 and _game.hud.fullscreen_check.button_pressed == false, "HUD отображения после перезапуска синхронизирован")
     _game.queue_free()
     _game = null
     await process_frame

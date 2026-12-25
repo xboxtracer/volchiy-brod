@@ -135,6 +135,7 @@ func _run() -> void:
     _game.save_path = TestSupport.TEST_DIR.path_join("playtest_slot.json")
     _game.autosave_path = TestSupport.TEST_DIR.path_join("playtest_auto.json")
     _game.settings_path = TestSupport.TEST_DIR.path_join("playtest_settings.cfg")
+    _game.apply_display_settings = false  # плейтест сам выставляет окно 1280×720
     root.add_child(_game)
     # Не удерживаем системный указатель на время длинного сценария.
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE

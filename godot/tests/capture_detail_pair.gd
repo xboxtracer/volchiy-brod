@@ -17,6 +17,8 @@ func _run() -> void:
     game.save_path = TestSupport.TEST_DIR.path_join("detail-pair-slot.json")
     game.autosave_path = TestSupport.TEST_DIR.path_join("detail-pair-auto.json")
     game.settings_path = TestSupport.TEST_DIR.path_join("detail-pair-settings.cfg")
+    # Кадры задают размер окна сами (1920×1080) — автоприменение настроек не нужно.
+    game.apply_display_settings = false
     root.add_child(game)
     Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
     game.player.reset_state(100)
