@@ -6,6 +6,7 @@ extends CanvasLayer
 
 const BUS_ORDER: Array = ["Master", "Music", "SFX", "Ambience", "UI"]
 const Quality = preload("res://scripts/quality.gd")
+const Display = preload("res://scripts/display.gd")
 const BUS_LABELS: Dictionary = {
     "Master": "Общая",
     "Music": "Музыка",
@@ -43,6 +44,9 @@ var save_button: Button = null
 var load_button: Button = null
 var quality_option: OptionButton = null
 var quality_note_label: Label = null
+var fullscreen_check: CheckBox = null
+var resolution_option: OptionButton = null
+var display_note_label: Label = null
 var sliders: Dictionary = {}
 var percent_labels: Dictionary = {}
 
@@ -122,6 +126,7 @@ func show_pause(open: bool) -> void:
     if open:
         _sync_sliders()
         sync_quality_ui()
+        sync_display_ui()
         if resume_button != null:
             resume_button.grab_focus()
 
@@ -371,6 +376,53 @@ func _build_pause_menu() -> void:
 
     pause_box.add_child(HSeparator.new())
 
+    var fullscreen_row: HBoxContainer = HBoxContainer.new()
+    fullscreen_row.name = "FullscreenRow"
+    fullscreen_row.add_theme_constant_override("separation", 10)
+    pause_box.add_child(fullscreen_row)
+
+    var fullscreen_label: Label = _make_label("Полный экран", 15, TEXT_COLOR)
+    fullscreen_label.custom_minimum_size = Vector2(142.0, 0.0)
+    fullscreen_row.add_child(fullscreen_label)
+
+    fullscreen_check = CheckBox.new()
+    fullscreen_check.name = "FullscreenCheck"
+    fullscreen_check.text = "Включить"
+    fullscreen_check.focus_mode = Control.FOCUS_ALL
+    fullscreen_check.add_theme_font_size_override("font_size", 15)
+    fullscreen_check.add_theme_icon_override("checked", _check_icon(true))
+    fullscreen_check.add_theme_icon_override("unchecked", _check_icon(false))
+    fullscreen_check.add_theme_icon_override("checked_disabled", _check_icon(true))
+    fullscreen_check.add_theme_icon_override("unchecked_disabled", _check_icon(false))
+    fullscreen_check.toggled.connect(_on_fullscreen_toggled)
+    fullscreen_row.add_child(fullscreen_check)
+
+    var resolution_row: HBoxContainer = HBoxContainer.new()
+    resolution_row.name = "ResolutionRow"
+    resolution_row.add_theme_constant_override("separation", 10)
+    pause_box.add_child(resolution_row)
+
+    var resolution_label: Label = _make_label("Разрешение", 15, TEXT_COLOR)
+    resolution_label.custom_minimum_size = Vector2(142.0, 0.0)
+    resolution_row.add_child(resolution_label)
+
+    resolution_option = OptionButton.new()
+    resolution_option.name = "ResolutionOption"
+    resolution_option.custom_minimum_size = Vector2(0.0, 32.0)
+    resolution_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    resolution_option.add_theme_font_size_override("font_size", 15)
+    resolution_option.focus_mode = Control.FOCUS_ALL
+    resolution_option.item_selected.connect(_on_resolution_selected)
+    resolution_row.add_child(resolution_option)
+
+    display_note_label = _make_label("", 13, MUTED_COLOR)
+    display_note_label.name = "DisplayNote"
+    display_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    pause_box.add_child(display_note_label)
+    sync_display_ui()
+
+    pause_box.add_child(HSeparator.new())
+
     var buttons: HBoxContainer = HBoxContainer.new()
     buttons.name = "PauseButtons"
     buttons.add_theme_constant_override("separation", 10)
@@ -506,6 +558,44 @@ func _make_button(text_value: String) -> Button:
     return button
 
 
+## Светлая иконка галочки: тёмная тема рисует штатную иконку почти чёрной, на
+## тёмной панели её не видно. Своя иконка — рамка, включённая заливается акцентом.
+func _check_icon(pressed: bool) -> ImageTexture:
+    var side: int = 18
+    var img: Image = Image.create(side, side, false, Image.FORMAT_RGBA8)
+    img.fill(Color(0, 0, 0, 0))
+    var border: Color = Color(0.9, 0.9, 0.86, 0.95)
+    for x in range(2, side - 2):
+        img.set_pixel(x, 2, border)
+        img.set_pixel(x, side - 3, border)
+    for y in range(2, side - 2):
+        img.set_pixel(2, y, border)
+        img.set_pixel(side - 3, y, border)
+    if pressed:
+        var accent: Color = Color(0.4, 0.58, 0.42, 0.98)
+        for y in range(3, side - 3):
+            for x in range(3, side - 3):
+                img.set_pixel(x, y, accent)
+        var check: Color = Color(0.97, 0.98, 0.95, 1.0)
+        _draw_pixel_line(img, Vector2i(5, 9), Vector2i(8, 12), check)
+        _draw_pixel_line(img, Vector2i(8, 12), Vector2i(13, 5), check)
+    return ImageTexture.create_from_image(img)
+
+
+func _draw_pixel_line(img: Image, from: Vector2i, to: Vector2i, color: Color) -> void:
+    var steps: int = maxi(absi(to.x - from.x), absi(to.y - from.y))
+    if steps == 0:
+        img.set_pixel(from.x, from.y, color)
+        return
+    for i in range(steps + 1):
+        var t: float = float(i) / float(steps)
+        var x: int = int(round(lerpf(float(from.x), float(to.x), t)))
+        var y: int = int(round(lerpf(float(from.y), float(to.y), t)))
+        img.set_pixel(x, y, color)
+        if x + 1 < img.get_width():
+            img.set_pixel(x + 1, y, color)
+
+
 # ---------------------------------------------------------------------------
 # Обновление и обработчики
 # ---------------------------------------------------------------------------
@@ -613,3 +703,41 @@ func _on_quality_selected(index: int) -> void:
     var preset_id: String = String(quality_option.get_item_metadata(index))
     if not game.set_quality(preset_id, true):
         sync_quality_ui()
+
+
+func sync_display_ui() -> void:
+    if not built:
+        return
+    if game == null:
+        return
+    if fullscreen_check != null:
+        fullscreen_check.set_pressed_no_signal(game.is_fullscreen())
+    if resolution_option != null:
+        var current: Vector2i = game.get_resolution()
+        var options: Array = game.get_resolution_options()
+        resolution_option.clear()
+        var selected_index: int = 0
+        for i in range(options.size()):
+            var size: Vector2i = options[i]
+            resolution_option.add_item(Display.label_of(size), i)
+            resolution_option.set_item_metadata(i, size)
+            if size == current:
+                selected_index = i
+        if resolution_option.item_count > 0:
+            resolution_option.select(selected_index)
+    if display_note_label != null:
+        display_note_label.text = "Оконный режим: окно равно разрешению %s. Полный экран: разрешение задаёт размер отрисовки (viewport)." % Display.label_of(game.get_resolution())
+
+
+func _on_fullscreen_toggled(pressed: bool) -> void:
+    if game == null:
+        return
+    game.set_fullscreen(pressed, true)
+
+
+func _on_resolution_selected(index: int) -> void:
+    if game == null or resolution_option == null:
+        return
+    var size: Vector2i = resolution_option.get_item_metadata(index)
+    if not game.set_resolution(size, true):
+        sync_display_ui()

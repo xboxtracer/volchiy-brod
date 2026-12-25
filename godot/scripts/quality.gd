@@ -144,8 +144,11 @@ static func load_settings(path_text: String) -> String:
 
 
 ## Сохранить выбор игрока. Ошибка каталога/записи возвращает false, не бросая.
+## Файл настроек общий с режимом отображения: чужие ключи (например, разрешение)
+## сохраняются, запись не затирает их.
 static func save_settings(path_text: String, preset_id: String) -> bool:
     var config: ConfigFile = ConfigFile.new()
+    config.load(path_text)
     config.set_value(SETTINGS_SECTION, SETTINGS_KEY, normalize(preset_id))
     var native_path: String = path_text
     if path_text.begins_with("user://") or path_text.begins_with("res://"):

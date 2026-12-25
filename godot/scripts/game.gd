@@ -19,6 +19,7 @@ const SaveSystem = preload("res://scripts/save_system.gd")
 const BenchmarkRunnerScript = preload("res://scripts/benchmark_runner.gd")
 const InputActions = preload("res://scripts/input_actions.gd")
 const Quality = preload("res://scripts/quality.gd")
+const Display = preload("res://scripts/display.gd")
 const WC = preload("res://scripts/world_constants.gd")
 
 const DEFAULT_SEED: int = 1337
@@ -28,6 +29,9 @@ const DEFAULT_SEED: int = 1337
 @export var autosave_path: String = "user://saves/autosave.json"
 @export var settings_path: String = "user://settings.cfg"
 @export var world_seed: int = DEFAULT_SEED
+## Автоприменение сохранённого режима/разрешения при старте. Тесты, которые сами
+## задают размер окна (парные кадры, визуальный плейтест), выключают это.
+@export var apply_display_settings: bool = true
 
 var world: Node3D = null
 var player: Node3D = null
@@ -45,6 +49,8 @@ var _last_saved_at: float = 0.0
 var _benchmark_config: Dictionary = {}
 var _benchmark: Node = null
 var _quality_id: String = Quality.DEFAULT_PRESET
+var _fullscreen: bool = false
+var _resolution: Vector2i = Display.DEFAULT_RESOLUTION
 
 
 func _enter_tree() -> void:
@@ -52,8 +58,12 @@ func _enter_tree() -> void:
     _benchmark_config = BenchmarkRunnerScript.parse_args(OS.get_cmdline_user_args())
     var cli_quality: String = Quality.parse_cli_quality(OS.get_cmdline_user_args())
     _quality_id = cli_quality if cli_quality != "" else Quality.load_settings(settings_path)
-    if _benchmark_active() and _benchmark_config.errors.is_empty():
-        BenchmarkRunnerScript.apply_display_config(get_window(), _benchmark_config.size)
+    _load_display_config()
+    if _benchmark_active():
+        if _benchmark_config.errors.is_empty():
+            BenchmarkRunnerScript.apply_display_config(get_window(), _benchmark_config.size)
+    elif apply_display_settings:
+        _apply_display(false)
 
 
 func _ready() -> void:
@@ -120,6 +130,83 @@ func set_quality(preset_id: String, persist: bool = true) -> bool:
             hud.show_status("Не удалось сохранить выбор качества графики.", 5.0)
     if hud != null:
         hud.sync_quality_ui(_quality_id)
+    return true
+
+
+# ---------------------------------------------------------------------------
+# Настройки отображения: полноэкранный режим и разрешение
+# ---------------------------------------------------------------------------
+
+func _load_display_config() -> void:
+    var saved: Dictionary = Display.load_settings(settings_path)
+    _fullscreen = bool(saved["fullscreen"])
+    _resolution = saved["resolution"]
+
+    var cli: Dictionary = Display.parse_cli(OS.get_cmdline_user_args())
+    for message in cli.get("errors", []):
+        push_warning("Display: " + String(message))
+    if cli["fullscreen"] != null:
+        _fullscreen = bool(cli["fullscreen"])
+    if cli["resolution"] != null:
+        _resolution = cli["resolution"]
+    _resolution = Display.normalize_resolution(_resolution)
+
+
+## Применить текущие режим и разрешение к окну. persist — записать в settings.cfg.
+func _apply_display(persist: bool) -> void:
+    Display.apply(get_window(), _fullscreen, _resolution)
+    var problems: Array = Display.verify(get_window(), _fullscreen, _resolution)
+    if not problems.is_empty():
+        push_warning("Display: " + " | ".join(problems))
+        if hud != null:
+            hud.show_status("Не удалось применить разрешение (%s). Запрошено %s." % [
+                " · ".join(problems), Display.label_of(_resolution),
+            ], 6.0)
+    if persist and not Display.save_settings(settings_path, _fullscreen, _resolution):
+        if hud != null:
+            hud.show_status("Не удалось сохранить настройки отображения.", 5.0)
+    if hud != null:
+        hud.sync_display_ui()
+
+
+func is_fullscreen() -> bool:
+    return _fullscreen
+
+
+func get_resolution() -> Vector2i:
+    return _resolution
+
+
+## Список разрешений для меню: типовые (не больше текущего экрана, если он
+## известен) плюс текущее, если оно нестандартное. Список никогда не пуст.
+func get_resolution_options() -> Array:
+    var screen: Vector2i = DisplayServer.screen_get_size()
+    var has_screen: bool = screen.x > 0 and screen.y > 0
+    var options: Array = []
+    for resolution in Display.RESOLUTIONS:
+        var size: Vector2i = resolution
+        if not has_screen or (size.x <= screen.x and size.y <= screen.y):
+            options.append(size)
+    if not options.has(_resolution):
+        options.append(_resolution)
+    if options.is_empty():
+        options.append(Display.DEFAULT_RESOLUTION)
+    options.sort_custom(func(a, b): return a.x * a.y < b.x * b.y)
+    return options
+
+
+## Переключить полноэкранный режим. Настройка хранится отдельно от слотов.
+func set_fullscreen(value: bool, persist: bool = true) -> void:
+    _fullscreen = value
+    _apply_display(persist)
+
+
+## Сменить разрешение. Настройка хранится отдельно от слотов сохранения.
+func set_resolution(size: Vector2i, persist: bool = true) -> bool:
+    if not Display.is_allowed(size):
+        return false
+    _resolution = Display.normalize_resolution(size)
+    _apply_display(persist)
     return true
 
 
