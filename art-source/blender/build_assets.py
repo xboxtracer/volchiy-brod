@@ -128,12 +128,20 @@ def make_materials():
 # ---------------------------------------------------------------------------
 
 class Builder:
-    """Accumulates vertices, polygons and per-polygon material names."""
+    """Accumulates vertices, polygons, per-polygon material names and, when the
+    asset is rigged, the candidate bone chain of every vertex.
+
+    ``chain`` is set before a group of primitives is added; ``bind_skin`` then
+    picks the two closest bones of that chain for every vertex, which keeps the
+    weights deterministic without any heat-map solving on overlapping parts.
+    """
 
     def __init__(self):
         self.verts = []
         self.faces = []
         self.mats = []
+        self.chains = []
+        self.chain = None
 
     def add(self, verts, faces, mats):
         off = len(self.verts)
@@ -143,6 +151,7 @@ class Builder:
             mats = [mats] * len(faces)
         assert len(mats) == len(faces), (len(mats), len(faces))
         self.mats.extend(mats)
+        self.chains.extend([self.chain] * len(verts))
 
     def add_bm(self, bm, mat_fn=None, mat=None):
         """Append a BMesh, recalculate outward normals and resolve materials."""
@@ -512,6 +521,7 @@ def build_warrior_geometry(b):
     knees = {"L": Vector((0.142, -0.055, 0.53)), "R": Vector((-0.145, 0.015, 0.53))}
     ankles = {"L": Vector((0.152, -0.075, 0.155)), "R": Vector((-0.155, 0.035, 0.155))}
     for side, sx in (("L", 1), ("R", -1)):
+        b.chain = ["thigh." + side, "shin." + side, "foot." + side, "hips"]
         hip, knee, ankle = hips[side], knees[side], ankles[side]
         add_cyl(b, hip, knee, 0.105, 0.080, 7, "ClothDark")
         add_ico(b, knee + Vector((0.0, -0.062, 0.0)), (0.062, 0.050, 0.072), "LeatherDark", subdiv=1)
@@ -532,6 +542,7 @@ def build_warrior_geometry(b):
         add_cyl(b, ankle + Vector((0, 0, 0.085)), ankle + Vector((0, 0, 0.112)), 0.086, 0.083, 7, "LeatherMid")
 
     # ---- tunic skirt ----
+    b.chain = ["hips", "spine"]
     skirt_rings = [
         zring(1.005, 0.185, 0.140),
         zring(0.86, 0.225, 0.170),
@@ -558,6 +569,7 @@ def build_warrior_geometry(b):
             rot=(0, math.radians(45), 0), bevel=0.009)
 
     # ---- torso / cuirass ----
+    b.chain = ["hips", "spine", "chest"]
     torso_rings = [
         zring(0.99, 0.180, 0.125),
         zring(1.08, 0.190, 0.135),
@@ -594,6 +606,7 @@ def build_warrior_geometry(b):
 
     # ---- arms ----
     # right (sword) arm, character's right = -X
+    b.chain = ["upperarm.R", "forearm.R", "hand.R", "chest"]
     r_sh = Vector((-0.275, 0.0, 1.395))
     r_el = Vector((-0.385, -0.035, 1.19))
     r_wr = Vector((-0.36, -0.125, 1.045))
@@ -608,6 +621,7 @@ def build_warrior_geometry(b):
     add_ico(b, (-0.35, -0.155, 1.005), (0.058, 0.055, 0.068), "LeatherDark", subdiv=1, rot=(math.radians(10), 0, 0))
     add_box(b, (-0.402, -0.165, 1.0), (0.028, 0.072, 0.062), "SteelDark", bevel=0.009)
     # left (shield) arm, character's left = +X
+    b.chain = ["upperarm.L", "forearm.L", "hand.L", "chest"]
     l_sh = Vector((0.275, 0.0, 1.395))
     l_el = Vector((0.39, -0.06, 1.20))
     l_wr = Vector((0.33, -0.14, 1.015))
@@ -622,12 +636,14 @@ def build_warrior_geometry(b):
     add_ico(b, (0.325, -0.152, 0.955), (0.058, 0.055, 0.068), "LeatherDark", subdiv=1, rot=(math.radians(10), 0, 0))
 
     # pauldrons
+    b.chain = ["upperarm.L", "upperarm.R", "chest"]
     add_ico(b, (-0.300, 0.0, 1.435), (0.12, 0.115, 0.078), "SteelDark", subdiv=1)
     add_ico(b, (0.300, 0.0, 1.435), (0.12, 0.115, 0.078), "SteelDark", subdiv=1)
     add_box(b, (-0.300, 0.0, 1.490), (0.14, 0.04, 0.02), "SteelLight", bevel=0.007)
     add_box(b, (0.300, 0.0, 1.490), (0.14, 0.04, 0.02), "SteelLight", bevel=0.007)
 
     # fur mantle around the neck and shoulders
+    b.chain = ["chest", "neck"]
     fur_lumps = [
         ((-0.215, -0.020, 1.462), (0.120, 0.105, 0.075), "FurGrey", 0.06),
         ((0.215, -0.020, 1.462), (0.120, 0.105, 0.075), "FurGrey", 0.06),
@@ -644,14 +660,17 @@ def build_warrior_geometry(b):
         add_ico(b, c, s, m, subdiv=1, noise=nz, seed=k + 1.0)
 
     # neck scarf / collar
+    b.chain = ["neck", "chest"]
     add_loft(b, [zring(1.44, 0.102, 0.096), zring(1.53, 0.086, 0.082)], 8, "ClothRedDark",
              cap_start=True, cap_end=True)
 
     # cloak clasp on the right collarbone
+    b.chain = ["chest"]
     add_ico(b, (-0.165, -0.133, 1.438), (0.050, 0.032, 0.050), "Ochre", subdiv=1)
     add_ico(b, (-0.183, -0.158, 1.438), (0.024, 0.02, 0.024), "SteelLight", subdiv=1)
 
     # ---- head ----
+    b.chain = ["head", "neck"]
     head_c = Vector((0.0, -0.025, 1.635))
     add_ico(b, head_c, (0.105, 0.110, 0.120), "Skin", subdiv=2)
     # dark eye slits
@@ -676,6 +695,7 @@ def build_warrior_geometry(b):
         add_ico(b, (sx * 0.106, -0.020, 1.609), (0.026, 0.038, 0.048), "Skin", subdiv=1)
 
     # ---- helmet ----
+    b.chain = ["head"]
     add_ico(b, (0.0, -0.018, 1.712), (0.122, 0.127, 0.085), "SteelDark", subdiv=2)
     add_loft(b, [zring(1.635, 0.128, 0.133, 0.0, -0.018), zring(1.672, 0.128, 0.133, 0.0, -0.018)],
              10, "SteelLight", cap_start=True, cap_end=True)
@@ -691,9 +711,11 @@ def build_warrior_geometry(b):
         add_ico(b, (sx, -0.153, 1.655), (0.013, 0.012, 0.013), "Ochre", subdiv=1)
 
     # ---- cloak (back) ----
+    b.chain = ["chest", "spine"]
     _add_cloak(b)
 
     # ---- shield on the left arm ----
+    b.chain = ["forearm.L", "hand.L", "upperarm.L"]
     _add_warrior_shield(b)
 
 
@@ -723,33 +745,27 @@ def build_sword_geometry(b):
 
 def build_warrior(coll):
     root = new_root("Warrior", coll, 0.25)
+
     body_builder = Builder()
     build_warrior_geometry(body_builder)
-    body = body_builder.to_object("WarriorBody", coll)
-    parent_identity(body, root)
 
-    pivot = bpy.data.objects.new("SwordPivot", None)
-    pivot.empty_display_type = "ARROWS"
-    pivot.empty_display_size = 0.16
-    coll.objects.link(pivot)
-    pivot.parent = root
-    pivot.matrix_parent_inverse = Matrix.Identity(4)
-    pivot.location = Vector((-0.35, -0.155, 1.00))
-    pivot.rotation_mode = "XYZ"
-    # The sword mesh has its blade along Blender-local +Z (glTF-local +Y).
-    # +22 deg about X tilts the blade forward (-Y in Blender = +Z in Godot);
-    # Ry(-8 deg) tilts it slightly outward, to the warrior's right.
-    pivot.rotation_euler = Euler((math.radians(22.0), math.radians(-8.0), 0.0), "XYZ")
-
+    # The sword is skinned rigidly to hand.R, so its authored pivot pose has to
+    # be baked into the vertices: the blade still points up-forward, but it now
+    # follows the animated right hand instead of a static pivot empty.
     sword_builder = Builder()
     build_sword_geometry(sword_builder)
-    sword = sword_builder.to_object("Sword", coll)
-    sword.parent = pivot
-    sword.matrix_parent_inverse = Matrix.Identity(4)
-    sword.location = (0.0, 0.0, 0.0)
-    sword.rotation_euler = (0.0, 0.0, 0.0)
-    sword.scale = (1.0, 1.0, 1.0)
-    return root, [root, body, pivot, sword]
+    pivot_matrix = (
+        Matrix.Translation(SWORD_PIVOT_LOCATION)
+        @ Euler(SWORD_PIVOT_ROTATION, "XYZ").to_matrix().to_4x4()
+    )
+    sword_builder.verts = [pivot_matrix @ v for v in sword_builder.verts]
+    sword_builder.chains = [["hand.R"]] * len(sword_builder.verts)
+
+    objects = build_rigged(
+        coll, root, "Warrior", body_builder, WARRIOR_BONES, _warrior_clips(),
+        extra_meshes=[("Sword", sword_builder)],
+    )
+    return root, objects
 
 
 # ---------------------------------------------------------------------------
@@ -758,6 +774,7 @@ def build_warrior(coll):
 
 def build_wolf_geometry(b):
     # ---- torso ----
+    b.chain = ["hips", "spine", "chest"]
     torso = [
         yring(0.42, 0.555, 0.130, 0.140),
         yring(0.30, 0.570, 0.185, 0.190),
@@ -781,6 +798,7 @@ def build_wolf_geometry(b):
     add_loft(b, torso, 8, "FurMid", mat_fn=torso_mat, cap_start=True, cap_end=True)
 
     # ---- neck ----
+    b.chain = ["neck", "chest"]
     neck = [
         yring(-0.31, 0.640, 0.150, 0.155),
         yring(-0.42, 0.665, 0.135, 0.140),
@@ -809,6 +827,7 @@ def build_wolf_geometry(b):
     add_pyramid(b, (0.0, -0.360, 0.560), (0.110, 0.0, 0.0), (0.0, 0.050, 0.0),
                 (0.0, -0.420, 0.420), "FurPale")
     # shaggy fur ridge along the spine
+    b.chain = ["chest", "spine"]
     for k, (c, hu, hv, apex, m) in enumerate([
         ((0.0, -0.235, 0.785), (0.085, 0.0, 0.0), (0.0, 0.075, 0.0), (0.0, -0.170, 0.845), "FurDark"),
         ((0.0, -0.070, 0.780), (0.095, 0.0, 0.0), (0.0, 0.080, 0.0), (0.0, 0.010, 0.830), "FurDark"),
@@ -817,6 +836,8 @@ def build_wolf_geometry(b):
         add_pyramid(b, c, hu, hv, apex, m)
 
     # ---- head ----
+    b.chain = ["head", "neck"]
+
     def head_mat(c, n, f):
         if n.z > 0.38:
             return "FurDark"
@@ -865,6 +886,7 @@ def build_wolf_geometry(b):
                     (sx * 0.192, -0.520, 0.600), "FurPale")
 
     # ---- tail ----
+    b.chain = ["tail", "tail.tip", "hips"]
     tail = [
         yring(0.40, 0.600, 0.060, 0.065),
         yring(0.48, 0.600, 0.085, 0.100),
@@ -888,7 +910,9 @@ def build_wolf_geometry(b):
 
     # ---- legs ----
     for sx in (-1, 1):
+        side = "L" if sx > 0 else "R"
         # front leg
+        b.chain = ["frontleg." + side, "frontshin." + side, "frontfoot." + side, "chest"]
         top = Vector((sx * 0.135, -0.225, 0.590))
         elbow = Vector((sx * 0.150, -0.215, 0.415))
         wrist = Vector((sx * 0.145, -0.250, 0.150))
@@ -904,6 +928,7 @@ def build_wolf_geometry(b):
             add_ico(b, (sx * 0.145 + tx, -0.365, 0.032), (0.021, 0.035, 0.030), "FurLegDark", subdiv=1)
 
         # hind leg
+        b.chain = ["hindthigh." + side, "hindshin." + side, "hindfoot." + side, "hips"]
         hip = Vector((sx * 0.150, 0.290, 0.570))
         knee = Vector((sx * 0.165, 0.240, 0.400))
         hock = Vector((sx * 0.160, 0.350, 0.225))
@@ -923,9 +948,8 @@ def build_wolf(coll):
     root = new_root("Wolf", coll, 0.25)
     b = Builder()
     build_wolf_geometry(b)
-    body = b.to_object("WolfBody", coll)
-    parent_identity(body, root)
-    return root, [root, body]
+    objects = build_rigged(coll, root, "Wolf", b, WOLF_BONES, _wolf_clips())
+    return root, objects
 
 
 # ---------------------------------------------------------------------------
@@ -1279,6 +1303,651 @@ def build_campfire(coll):
 
 
 # ---------------------------------------------------------------------------
+# Rigging: skeleton, deterministic skin weights and animation clips
+# ---------------------------------------------------------------------------
+#
+# Warrior and wolf are rigged and exported with skins; the other three assets
+# stay static.  The rig lives in the same space as the geometry (metres, +Z up,
+# the model faces -Y).  Pose values are rotations about the armature axes, so
+# one field means the same thing everywhere:
+#
+#   pitch > 0 - the bone tip swings to the model front (-Y): a knee or hand
+#               moves forward, a torso leans forward, a horizontal bone
+#               (wolf neck, head) dips down;
+#   yaw   > 0 - the tip turns to the model left (+X) on horizontal bones and
+#               twists vertical ones (torso turn, head turn);
+#   roll  > 0 - the tip drops to the model right and the whole body rolls.
+#
+# Skinning never solves a heat map: every vertex carries the list of bones it
+# may belong to (Builder.chain) and gets the two closest ones, normalised.
+
+FPS = 30
+SWORD_PIVOT_LOCATION = Vector((-0.35, -0.155, 1.00))
+SWORD_PIVOT_ROTATION = (math.radians(22.0), math.radians(-8.0), 0.0)
+
+
+def new_armature(name, coll, bones):
+    """bones: [(bone, head, tail, parent)] in armature space."""
+    arm_data = bpy.data.armatures.new(name + "Data")
+    arm = bpy.data.objects.new(name, arm_data)
+    coll.objects.link(arm)
+    bpy.ops.object.select_all(action="DESELECT")
+    bpy.context.view_layer.objects.active = arm
+    arm.select_set(True)
+    bpy.ops.object.mode_set(mode="EDIT")
+    edit_bones = {}
+    for bone_name, head, tail, parent in bones:
+        eb = arm_data.edit_bones.new(bone_name)
+        eb.head = Vector(head)
+        eb.tail = Vector(tail)
+        eb.roll = 0.0
+        eb.use_connect = False
+        if parent is not None:
+            eb.parent = edit_bones[parent]
+        edit_bones[bone_name] = eb
+    bpy.ops.object.mode_set(mode="OBJECT")
+    bpy.ops.object.select_all(action="DESELECT")
+    return arm
+
+
+def bone_segments(arm):
+    return {b.name: (b.head_local.copy(), b.tail_local.copy()) for b in arm.data.bones}
+
+
+def _distance_to_bone(point, head, tail):
+    segment = tail - head
+    length_sq = segment.length_squared
+    if length_sq <= 1e-12:
+        return (point - head).length
+    t = max(0.0, min(1.0, (point - head).dot(segment) / length_sq))
+    return (point - (head + segment * t)).length
+
+
+def bind_skin(mesh_obj, arm, chains, power=4.0, eps=0.02):
+    """Two closest bones of every vertex chain, weights normalised to 1."""
+    mesh = mesh_obj.data
+    assert len(chains) == len(mesh.vertices), (len(chains), len(mesh.vertices))
+    bones = bone_segments(arm)
+    collected = {name: [] for name in bones}
+    for index, vertex in enumerate(mesh.vertices):
+        chain = chains[index]
+        assert chain, "vertex %d has no bone chain" % index
+        scored = []
+        for bone_name in chain:
+            head, tail = bones[bone_name]
+            distance = _distance_to_bone(vertex.co, head, tail)
+            scored.append((1.0 / ((distance + eps) ** power), bone_name))
+        scored.sort(key=lambda item: item[0], reverse=True)
+        scored = scored[:2]
+        total = sum(weight for weight, _ in scored)
+        for weight, bone_name in scored:
+            collected[bone_name].append((index, weight / total))
+    groups = {}
+    for bone in arm.data.bones:
+        groups[bone.name] = mesh_obj.vertex_groups.new(name=bone.name)
+    weighted = 0
+    for bone_name, entries in collected.items():
+        for index, weight in entries:
+            groups[bone_name].add([index], weight, "REPLACE")
+            weighted += 1
+    modifier = mesh_obj.modifiers.new("Armature", "ARMATURE")
+    modifier.object = arm
+    mesh_obj.parent = arm
+    mesh_obj.matrix_parent_inverse = Matrix.Identity(4)
+    mesh_obj.location = (0.0, 0.0, 0.0)
+    mesh_obj.rotation_euler = (0.0, 0.0, 0.0)
+    mesh_obj.scale = (1.0, 1.0, 1.0)
+    return weighted
+
+
+def _rest_basis(pb, rotation):
+    """Basis quaternion that rotates the bone about the armature axes."""
+    head = pb.bone.head_local
+    about_head = Matrix.Translation(head) @ rotation @ Matrix.Translation(-head)
+    rest = pb.bone.matrix_local
+    return (rest.inverted() @ about_head @ rest).to_quaternion()
+
+
+def pose_rotation(pb, pitch=0.0, yaw=0.0, roll=0.0):
+    direction = pb.bone.tail_local - pb.bone.head_local
+    sign = -1.0 if direction.length_squared > 1e-9 and direction.normalized().z < -0.5 else 1.0
+    rotation = Euler(
+        (math.radians(pitch * sign), math.radians(roll), math.radians(yaw)), "XYZ"
+    ).to_matrix().to_4x4()
+    return _rest_basis(pb, rotation)
+
+
+def pose_location(pb, up=0.0, forward=0.0, side=0.0):
+    """Bone-local translation of an offset given in armature axes."""
+    offset = Vector((side, -forward, up))
+    return pb.bone.matrix_local.to_3x3().inverted() @ offset
+
+
+def make_clip(arm, clip_name, keys):
+    """keys: [(frame, {bone: {"pitch"|"yaw"|"roll"|"up"|"forward"|"side": value}})]
+
+    Every clip keys all of its bones on every key, so a clip never depends on
+    the pose it was reached from.
+    """
+    fields = {}
+    for _, pose in keys:
+        for bone_name, values in pose.items():
+            fields.setdefault(bone_name, set()).update(values.keys())
+    arm.animation_data_create()
+    action = bpy.data.actions.new(clip_name)
+    action.use_fake_user = True
+    arm.animation_data.action = action
+    for frame, pose in keys:
+        for bone_name, used in fields.items():
+            pb = arm.pose.bones[bone_name]
+            values = pose.get(bone_name, {})
+            pb.rotation_mode = "QUATERNION"
+            pb.rotation_quaternion = pose_rotation(
+                pb, values.get("pitch", 0.0), values.get("yaw", 0.0), values.get("roll", 0.0)
+            )
+            pb.keyframe_insert("rotation_quaternion", frame=frame)
+            if used & {"up", "forward", "side"}:
+                pb.location = pose_location(
+                    pb, values.get("up", 0.0), values.get("forward", 0.0), values.get("side", 0.0)
+                )
+                pb.keyframe_insert("location", frame=frame)
+    arm.animation_data.action = None
+    # Push every clip into its own NLA track: the exporter then writes exactly
+    # the tracks of this armature and never borrows the other character's
+    # actions (which share bone names such as "head").
+    track = arm.animation_data.nla_tracks.new()
+    track.name = clip_name
+    strip = track.strips.new(clip_name, int(keys[0][0]), action)
+    strip.name = clip_name
+    return action
+
+
+def reset_pose(arm):
+    for pb in arm.pose.bones:
+        pb.rotation_mode = "QUATERNION"
+        pb.rotation_quaternion = (1.0, 0.0, 0.0, 0.0)
+        pb.location = (0.0, 0.0, 0.0)
+        pb.scale = (1.0, 1.0, 1.0)
+
+
+def mirror_pose(pose):
+    """Swap left/right bones and negate the rotations that flip with them."""
+    out = {}
+    for bone_name, values in pose.items():
+        if bone_name.endswith(".L"):
+            bone_name = bone_name[:-2] + ".R"
+        elif bone_name.endswith(".R"):
+            bone_name = bone_name[:-2] + ".L"
+        out[bone_name] = {
+            key: (-value if key in ("yaw", "roll", "side") else value)
+            for key, value in values.items()
+        }
+    return out
+
+
+def build_rigged(coll, root, name, body_builder, bones, clips, extra_meshes=()):
+    """Shared path for warrior and wolf: mesh -> skeleton -> weights -> clips."""
+    arm = new_armature(name + "Skeleton", coll, bones)
+    parent_identity(arm, root)
+    body = body_builder.to_object(name + "Body", coll)
+    assert len(body.data.vertices) == len(body_builder.verts), "mesh vertex order changed"
+    bind_skin(body, arm, body_builder.chains)
+    objects = [root, arm, body]
+    for mesh_name, builder in extra_meshes:
+        mesh = builder.to_object(mesh_name, coll)
+        bind_skin(mesh, arm, builder.chains)
+        objects.append(mesh)
+    for clip_name, keys in clips:
+        make_clip(arm, clip_name, keys)
+    reset_pose(arm)
+    return objects
+
+
+# ---------------------------------------------------------------------------
+# Warrior skeleton and clips
+# ---------------------------------------------------------------------------
+
+WARRIOR_BONES = [
+    ("hips", (0.0, 0.0, 0.92), (0.0, 0.0, 1.10), None),
+    ("spine", (0.0, 0.0, 1.10), (0.0, 0.0, 1.30), "hips"),
+    ("chest", (0.0, 0.0, 1.30), (0.0, -0.010, 1.44), "spine"),
+    ("neck", (0.0, -0.010, 1.44), (0.0, -0.020, 1.55), "chest"),
+    ("head", (0.0, -0.020, 1.55), (0.0, -0.030, 1.76), "neck"),
+    ("thigh.L", (0.105, 0.0, 0.94), (0.142, -0.055, 0.53), "hips"),
+    ("shin.L", (0.142, -0.055, 0.53), (0.152, -0.075, 0.155), "thigh.L"),
+    ("foot.L", (0.152, -0.075, 0.155), (0.158, -0.190, 0.065), "shin.L"),
+    ("thigh.R", (-0.105, 0.0, 0.94), (-0.145, 0.015, 0.53), "hips"),
+    ("shin.R", (-0.145, 0.015, 0.53), (-0.155, 0.035, 0.155), "thigh.R"),
+    ("foot.R", (-0.155, 0.035, 0.155), (-0.161, -0.080, 0.065), "shin.R"),
+    ("upperarm.L", (0.275, 0.0, 1.395), (0.390, -0.060, 1.20), "chest"),
+    ("forearm.L", (0.390, -0.060, 1.20), (0.330, -0.140, 1.015), "upperarm.L"),
+    ("hand.L", (0.330, -0.140, 1.015), (0.325, -0.200, 0.985), "forearm.L"),
+    ("upperarm.R", (-0.275, 0.0, 1.395), (-0.385, -0.035, 1.19), "chest"),
+    ("forearm.R", (-0.385, -0.035, 1.19), (-0.360, -0.125, 1.045), "upperarm.R"),
+    ("hand.R", (-0.360, -0.125, 1.045), (-0.355, -0.190, 1.015), "forearm.R"),
+]
+
+
+def _warrior_walk_contact():
+    return {
+        "thigh.L": {"pitch": 26.0}, "shin.L": {"pitch": -6.0}, "foot.L": {"pitch": 6.0},
+        "thigh.R": {"pitch": -20.0}, "shin.R": {"pitch": -18.0}, "foot.R": {"pitch": 10.0},
+        "upperarm.L": {"pitch": -15.0, "roll": -5.0}, "forearm.L": {"pitch": -14.0},
+        "upperarm.R": {"pitch": 13.0}, "forearm.R": {"pitch": -18.0},
+        "hips": {"up": -0.022, "yaw": -5.0}, "spine": {"pitch": 2.0},
+        "chest": {"pitch": 1.0, "yaw": 6.0}, "head": {"yaw": -3.0, "pitch": 1.0},
+    }
+
+
+def _warrior_walk_pass():
+    return {
+        "thigh.L": {"pitch": 6.0}, "shin.L": {"pitch": -4.0}, "foot.L": {"pitch": 0.0},
+        "thigh.R": {"pitch": -2.0}, "shin.R": {"pitch": -46.0}, "foot.R": {"pitch": -12.0},
+        "upperarm.L": {"pitch": 0.0, "roll": -3.0}, "forearm.L": {"pitch": -16.0},
+        "upperarm.R": {"pitch": 0.0}, "forearm.R": {"pitch": -14.0},
+        "hips": {"up": 0.016}, "spine": {"pitch": 2.0}, "chest": {"pitch": 1.0},
+        "head": {"pitch": -1.0},
+    }
+
+
+def _warrior_run_contact():
+    return {
+        "thigh.L": {"pitch": 38.0}, "shin.L": {"pitch": -16.0}, "foot.L": {"pitch": 8.0},
+        "thigh.R": {"pitch": -30.0}, "shin.R": {"pitch": -48.0}, "foot.R": {"pitch": 14.0},
+        "upperarm.L": {"pitch": -42.0, "roll": -8.0}, "forearm.L": {"pitch": -62.0},
+        "upperarm.R": {"pitch": 36.0}, "forearm.R": {"pitch": -70.0},
+        "hips": {"up": -0.036, "yaw": -7.0, "pitch": -3.0}, "spine": {"pitch": 9.0},
+        "chest": {"pitch": 3.0, "yaw": 8.0}, "head": {"pitch": -5.0},
+    }
+
+
+def _warrior_run_flight():
+    return {
+        "thigh.L": {"pitch": 10.0}, "shin.L": {"pitch": -26.0}, "foot.L": {"pitch": -8.0},
+        "thigh.R": {"pitch": -8.0}, "shin.R": {"pitch": -84.0}, "foot.R": {"pitch": -18.0},
+        "upperarm.L": {"pitch": -8.0, "roll": -6.0}, "forearm.L": {"pitch": -56.0},
+        "upperarm.R": {"pitch": 6.0}, "forearm.R": {"pitch": -62.0},
+        "hips": {"up": 0.048}, "spine": {"pitch": 10.0}, "chest": {"pitch": 3.0},
+        "head": {"pitch": -3.0},
+    }
+
+
+def _warrior_clips():
+    return [
+        ("Idle", [
+            (0, {
+                "spine": {"pitch": 1.0}, "chest": {"pitch": 1.5}, "neck": {"pitch": -1.0},
+                "head": {"pitch": -1.0}, "upperarm.L": {"pitch": 2.0}, "forearm.L": {"pitch": -4.0},
+                "upperarm.R": {"pitch": 2.0}, "forearm.R": {"pitch": -3.0},
+                "thigh.L": {"pitch": 0.0}, "thigh.R": {"pitch": 0.0}, "hips": {"up": 0.0},
+            }),
+            (20, {
+                "spine": {"pitch": 2.5}, "chest": {"pitch": 3.0}, "neck": {"pitch": 0.5},
+                "head": {"pitch": 1.5, "yaw": 4.0}, "upperarm.L": {"pitch": 4.0, "roll": 2.0},
+                "forearm.L": {"pitch": -7.0}, "upperarm.R": {"pitch": 4.0},
+                "forearm.R": {"pitch": -5.0}, "thigh.L": {"pitch": 1.0}, "thigh.R": {"pitch": 1.0},
+                "hips": {"up": 0.012},
+            }),
+            (40, {
+                "spine": {"pitch": 0.5}, "chest": {"pitch": 1.0}, "neck": {"pitch": -1.5},
+                "head": {"pitch": -2.0, "yaw": -3.0}, "upperarm.L": {"pitch": 1.0},
+                "forearm.L": {"pitch": -4.0}, "upperarm.R": {"pitch": 1.0},
+                "forearm.R": {"pitch": -3.0}, "thigh.L": {"pitch": -1.0}, "thigh.R": {"pitch": -1.0},
+                "hips": {"up": -0.004},
+            }),
+            (60, {
+                "spine": {"pitch": 1.0}, "chest": {"pitch": 1.5}, "neck": {"pitch": -1.0},
+                "head": {"pitch": -1.0}, "upperarm.L": {"pitch": 2.0}, "forearm.L": {"pitch": -4.0},
+                "upperarm.R": {"pitch": 2.0}, "forearm.R": {"pitch": -3.0},
+                "thigh.L": {"pitch": 0.0}, "thigh.R": {"pitch": 0.0}, "hips": {"up": 0.0},
+            }),
+        ]),
+        ("Walk", [
+            (0, _warrior_walk_contact()),
+            (6, _warrior_walk_pass()),
+            (12, mirror_pose(_warrior_walk_contact())),
+            (18, mirror_pose(_warrior_walk_pass())),
+            (24, _warrior_walk_contact()),
+        ]),
+        ("Run", [
+            (0, _warrior_run_contact()),
+            (4, _warrior_run_flight()),
+            (8, mirror_pose(_warrior_run_contact())),
+            (12, mirror_pose(_warrior_run_flight())),
+            (16, _warrior_run_contact()),
+        ]),
+        ("Attack", [
+            (0, {
+                "upperarm.R": {"pitch": 0.0}, "forearm.R": {"pitch": 0.0}, "upperarm.L": {"pitch": 0.0},
+                "forearm.L": {"pitch": 0.0}, "chest": {"yaw": 0.0, "pitch": 0.0}, "spine": {"pitch": 0.0},
+                "hips": {"yaw": 0.0, "pitch": 0.0}, "head": {"pitch": 0.0}, "thigh.L": {"pitch": 0.0},
+                "thigh.R": {"pitch": 0.0},
+            }),
+            (3, {
+                "upperarm.R": {"pitch": -44.0, "roll": -14.0}, "forearm.R": {"pitch": -28.0},
+                "upperarm.L": {"pitch": -12.0}, "forearm.L": {"pitch": -10.0},
+                "chest": {"yaw": -12.0, "pitch": -3.0}, "spine": {"pitch": -4.0},
+                "hips": {"yaw": -6.0, "pitch": -1.0}, "head": {"pitch": -3.0},
+                "thigh.L": {"pitch": -4.0}, "thigh.R": {"pitch": 4.0},
+            }),
+            (8, {
+                "upperarm.R": {"pitch": 38.0, "roll": 10.0}, "forearm.R": {"pitch": -8.0},
+                "upperarm.L": {"pitch": 8.0}, "forearm.L": {"pitch": -6.0},
+                "chest": {"yaw": 14.0, "pitch": 4.0}, "spine": {"pitch": 6.0},
+                "hips": {"yaw": 7.0, "pitch": 1.0}, "head": {"pitch": 4.0},
+                "thigh.L": {"pitch": 6.0}, "thigh.R": {"pitch": -6.0},
+            }),
+            (12, {
+                "upperarm.R": {"pitch": 54.0, "roll": 14.0}, "forearm.R": {"pitch": 4.0},
+                "upperarm.L": {"pitch": 6.0}, "forearm.L": {"pitch": -8.0},
+                "chest": {"yaw": 16.0, "pitch": 6.0}, "spine": {"pitch": 7.0},
+                "hips": {"yaw": 6.0, "pitch": 1.0}, "head": {"pitch": 3.0},
+                "thigh.L": {"pitch": 5.0}, "thigh.R": {"pitch": -5.0},
+            }),
+            (18, {
+                "upperarm.R": {"pitch": 0.0}, "forearm.R": {"pitch": 0.0}, "upperarm.L": {"pitch": 0.0},
+                "forearm.L": {"pitch": 0.0}, "chest": {"yaw": 0.0, "pitch": 0.0}, "spine": {"pitch": 0.0},
+                "hips": {"yaw": 0.0, "pitch": 0.0}, "head": {"pitch": 0.0}, "thigh.L": {"pitch": 0.0},
+                "thigh.R": {"pitch": 0.0},
+            }),
+        ]),
+        ("Hurt", [
+            (0, {
+                "spine": {"pitch": -8.0}, "chest": {"pitch": -6.0}, "head": {"pitch": -10.0},
+                "upperarm.L": {"pitch": -16.0}, "upperarm.R": {"pitch": -14.0},
+                "forearm.L": {"pitch": -8.0}, "forearm.R": {"pitch": -8.0},
+                "hips": {"up": -0.02, "forward": -0.03}, "thigh.L": {"pitch": -6.0},
+                "thigh.R": {"pitch": -4.0},
+            }),
+            (4, {
+                "spine": {"pitch": -14.0}, "chest": {"pitch": -10.0}, "head": {"pitch": -16.0},
+                "upperarm.L": {"pitch": -24.0}, "upperarm.R": {"pitch": -20.0},
+                "forearm.L": {"pitch": -12.0}, "forearm.R": {"pitch": -12.0},
+                "hips": {"up": -0.03, "forward": -0.05}, "thigh.L": {"pitch": -10.0},
+                "thigh.R": {"pitch": -7.0},
+            }),
+            (12, {
+                "spine": {"pitch": 0.0}, "chest": {"pitch": 0.0}, "head": {"pitch": 0.0},
+                "upperarm.L": {"pitch": 0.0}, "upperarm.R": {"pitch": 0.0},
+                "forearm.L": {"pitch": 0.0}, "forearm.R": {"pitch": 0.0},
+                "hips": {"up": 0.0, "forward": 0.0}, "thigh.L": {"pitch": 0.0},
+                "thigh.R": {"pitch": 0.0},
+            }),
+        ]),
+        ("Death", [
+            (0, {
+                "spine": {"pitch": -10.0}, "head": {"pitch": -12.0}, "chest": {"pitch": -6.0},
+                "upperarm.L": {"pitch": -18.0}, "upperarm.R": {"pitch": -16.0},
+                "thigh.L": {"pitch": -6.0}, "thigh.R": {"pitch": -4.0}, "shin.L": {"pitch": -10.0},
+                "shin.R": {"pitch": -8.0}, "hips": {"up": -0.02, "pitch": 0.0, "forward": 0.0},
+                "forearm.L": {"pitch": -10.0}, "forearm.R": {"pitch": -10.0},
+            }),
+            (6, {
+                "spine": {"pitch": -6.0}, "head": {"pitch": -6.0}, "chest": {"pitch": -2.0},
+                "upperarm.L": {"pitch": -30.0, "roll": -10.0}, "upperarm.R": {"pitch": -26.0, "roll": 10.0},
+                "thigh.L": {"pitch": -12.0}, "thigh.R": {"pitch": -10.0}, "shin.L": {"pitch": -22.0},
+                "shin.R": {"pitch": -20.0}, "hips": {"up": -0.10, "pitch": 6.0, "forward": -0.05},
+                "forearm.L": {"pitch": -18.0}, "forearm.R": {"pitch": -18.0},
+            }),
+            (16, {
+                "spine": {"pitch": -14.0}, "head": {"pitch": -8.0}, "chest": {"pitch": -6.0},
+                "upperarm.L": {"pitch": -40.0, "roll": -14.0}, "upperarm.R": {"pitch": -34.0, "roll": 12.0},
+                "thigh.L": {"pitch": -48.0}, "thigh.R": {"pitch": -42.0}, "shin.L": {"pitch": -80.0},
+                "shin.R": {"pitch": -76.0}, "hips": {"up": -0.40, "pitch": 16.0, "forward": -0.10},
+                "forearm.L": {"pitch": -26.0}, "forearm.R": {"pitch": -26.0}, "foot.L": {"pitch": 20.0},
+                "foot.R": {"pitch": 20.0},
+            }),
+            (30, {
+                "spine": {"pitch": -6.0}, "head": {"pitch": -14.0}, "chest": {"pitch": -4.0},
+                "upperarm.L": {"pitch": -52.0, "roll": -26.0}, "upperarm.R": {"pitch": -46.0, "roll": 22.0},
+                "thigh.L": {"pitch": 12.0}, "thigh.R": {"pitch": 12.0}, "shin.L": {"pitch": -26.0},
+                "shin.R": {"pitch": -26.0}, "hips": {"up": -0.78, "pitch": 76.0, "forward": -0.18},
+                "forearm.L": {"pitch": -30.0}, "forearm.R": {"pitch": -28.0}, "foot.L": {"pitch": 12.0},
+                "foot.R": {"pitch": 12.0},
+            }),
+            (45, {
+                "spine": {"pitch": -5.0}, "head": {"pitch": -15.0}, "chest": {"pitch": -4.0},
+                "upperarm.L": {"pitch": -52.0, "roll": -26.0}, "upperarm.R": {"pitch": -46.0, "roll": 22.0},
+                "thigh.L": {"pitch": 12.0}, "thigh.R": {"pitch": 12.0}, "shin.L": {"pitch": -26.0},
+                "shin.R": {"pitch": -26.0}, "hips": {"up": -0.80, "pitch": 78.0, "forward": -0.19},
+                "forearm.L": {"pitch": -30.0}, "forearm.R": {"pitch": -28.0}, "foot.L": {"pitch": 12.0},
+                "foot.R": {"pitch": 12.0},
+            }),
+        ]),
+    ]
+
+
+# ---------------------------------------------------------------------------
+# Wolf skeleton and clips
+# ---------------------------------------------------------------------------
+
+WOLF_BONES = [
+    ("hips", (0.0, 0.300, 0.575), (0.0, 0.050, 0.585), None),
+    ("spine", (0.0, 0.050, 0.585), (0.0, -0.200, 0.595), "hips"),
+    ("chest", (0.0, -0.200, 0.595), (0.0, -0.330, 0.635), "spine"),
+    ("neck", (0.0, -0.330, 0.635), (0.0, -0.500, 0.685), "chest"),
+    ("head", (0.0, -0.500, 0.685), (0.0, -0.730, 0.660), "neck"),
+    ("tail", (0.0, 0.400, 0.600), (0.0, 0.620, 0.505), "hips"),
+    ("tail.tip", (0.0, 0.620, 0.505), (0.0, 0.795, 0.355), "tail"),
+    ("frontleg.L", (0.135, -0.225, 0.590), (0.150, -0.215, 0.415), "chest"),
+    ("frontshin.L", (0.150, -0.215, 0.415), (0.145, -0.250, 0.150), "frontleg.L"),
+    ("frontfoot.L", (0.145, -0.250, 0.150), (0.145, -0.340, 0.050), "frontshin.L"),
+    ("frontleg.R", (-0.135, -0.225, 0.590), (-0.150, -0.215, 0.415), "chest"),
+    ("frontshin.R", (-0.150, -0.215, 0.415), (-0.145, -0.250, 0.150), "frontleg.R"),
+    ("frontfoot.R", (-0.145, -0.250, 0.150), (-0.145, -0.340, 0.050), "frontshin.R"),
+    ("hindthigh.L", (0.150, 0.290, 0.570), (0.165, 0.240, 0.400), "hips"),
+    ("hindshin.L", (0.165, 0.240, 0.400), (0.160, 0.350, 0.225), "hindthigh.L"),
+    ("hindfoot.L", (0.160, 0.350, 0.225), (0.155, 0.190, 0.045), "hindshin.L"),
+    ("hindthigh.R", (-0.150, 0.290, 0.570), (-0.165, 0.240, 0.400), "hips"),
+    ("hindshin.R", (-0.165, 0.240, 0.400), (-0.160, 0.350, 0.225), "hindthigh.R"),
+    ("hindfoot.R", (-0.160, 0.350, 0.225), (-0.155, 0.190, 0.045), "hindshin.R"),
+]
+
+
+def _wolf_walk_contact():
+    return {
+        "frontleg.L": {"pitch": 26.0}, "frontshin.L": {"pitch": -12.0}, "frontfoot.L": {"pitch": 8.0},
+        "frontleg.R": {"pitch": -22.0}, "frontshin.R": {"pitch": -20.0}, "frontfoot.R": {"pitch": 12.0},
+        "hindthigh.L": {"pitch": -16.0}, "hindshin.L": {"pitch": -22.0}, "hindfoot.L": {"pitch": 8.0},
+        "hindthigh.R": {"pitch": 22.0}, "hindshin.R": {"pitch": -16.0}, "hindfoot.R": {"pitch": 4.0},
+        "hips": {"up": -0.014, "yaw": 6.0}, "spine": {"pitch": 2.0}, "chest": {"yaw": -4.0},
+        "neck": {"pitch": -3.0}, "head": {"pitch": 2.0}, "tail": {"yaw": 7.0, "pitch": 3.0},
+        "tail.tip": {"yaw": 6.0},
+    }
+
+
+def _wolf_walk_pass():
+    return {
+        "frontleg.L": {"pitch": 6.0}, "frontshin.L": {"pitch": -32.0}, "frontfoot.L": {"pitch": -12.0},
+        "frontleg.R": {"pitch": -4.0}, "frontshin.R": {"pitch": -8.0}, "frontfoot.R": {"pitch": 4.0},
+        "hindthigh.L": {"pitch": 0.0}, "hindshin.L": {"pitch": -18.0}, "hindfoot.L": {"pitch": -4.0},
+        "hindthigh.R": {"pitch": 2.0}, "hindshin.R": {"pitch": -12.0}, "hindfoot.R": {"pitch": 0.0},
+        "hips": {"up": 0.010, "yaw": 0.0}, "spine": {"pitch": 2.0}, "chest": {"yaw": 0.0},
+        "neck": {"pitch": -2.0}, "head": {"pitch": 1.0}, "tail": {"yaw": 0.0, "pitch": 3.0},
+        "tail.tip": {"yaw": 0.0},
+    }
+
+
+def _wolf_run_gather():
+    return {
+        "frontleg.L": {"pitch": 12.0}, "frontshin.L": {"pitch": -58.0}, "frontfoot.L": {"pitch": -16.0},
+        "frontleg.R": {"pitch": 10.0}, "frontshin.R": {"pitch": -54.0}, "frontfoot.R": {"pitch": -16.0},
+        "hindthigh.L": {"pitch": 22.0}, "hindshin.L": {"pitch": -62.0}, "hindfoot.L": {"pitch": 10.0},
+        "hindthigh.R": {"pitch": 20.0}, "hindshin.R": {"pitch": -58.0}, "hindfoot.R": {"pitch": 10.0},
+        "hips": {"up": -0.040, "pitch": -4.0}, "spine": {"pitch": 11.0}, "chest": {"pitch": 3.0},
+        "neck": {"pitch": -6.0}, "head": {"pitch": -2.0}, "tail": {"pitch": 10.0, "yaw": 0.0},
+        "tail.tip": {"yaw": 0.0},
+    }
+
+
+def _wolf_run_extend():
+    return {
+        "frontleg.L": {"pitch": -34.0}, "frontshin.L": {"pitch": -22.0}, "frontfoot.L": {"pitch": 14.0},
+        "frontleg.R": {"pitch": -30.0}, "frontshin.R": {"pitch": -18.0}, "frontfoot.R": {"pitch": 14.0},
+        "hindthigh.L": {"pitch": -34.0}, "hindshin.L": {"pitch": -30.0}, "hindfoot.L": {"pitch": 6.0},
+        "hindthigh.R": {"pitch": -30.0}, "hindshin.R": {"pitch": -26.0}, "hindfoot.R": {"pitch": 6.0},
+        "hips": {"up": 0.048, "pitch": -2.0}, "spine": {"pitch": 4.0}, "chest": {"pitch": 1.0},
+        "neck": {"pitch": -4.0}, "head": {"pitch": -2.0}, "tail": {"pitch": 4.0, "yaw": 0.0},
+        "tail.tip": {"yaw": 0.0},
+    }
+
+
+def _wolf_clips():
+    return [
+        ("Idle", [
+            (0, {
+                "spine": {"pitch": 0.5}, "chest": {"pitch": 1.0}, "neck": {"pitch": 0.0},
+                "head": {"pitch": 0.0, "yaw": 0.0}, "tail": {"yaw": 0.0, "pitch": 0.0},
+                "tail.tip": {"yaw": 0.0}, "hips": {"up": 0.0},
+            }),
+            (20, {
+                "spine": {"pitch": 2.0}, "chest": {"pitch": 2.0}, "neck": {"pitch": -3.0},
+                "head": {"pitch": -3.0, "yaw": 7.0}, "tail": {"yaw": 9.0, "pitch": 4.0},
+                "tail.tip": {"yaw": 8.0}, "hips": {"up": 0.006},
+            }),
+            (40, {
+                "spine": {"pitch": 0.0}, "chest": {"pitch": 0.5}, "neck": {"pitch": 1.5},
+                "head": {"pitch": 2.0, "yaw": -6.0}, "tail": {"yaw": -8.0, "pitch": -2.0},
+                "tail.tip": {"yaw": -7.0}, "hips": {"up": -0.004},
+            }),
+            (60, {
+                "spine": {"pitch": 0.5}, "chest": {"pitch": 1.0}, "neck": {"pitch": 0.0},
+                "head": {"pitch": 0.0, "yaw": 0.0}, "tail": {"yaw": 0.0, "pitch": 0.0},
+                "tail.tip": {"yaw": 0.0}, "hips": {"up": 0.0},
+            }),
+        ]),
+        ("Walk", [
+            (0, _wolf_walk_contact()),
+            (6, _wolf_walk_pass()),
+            (12, mirror_pose(_wolf_walk_contact())),
+            (18, mirror_pose(_wolf_walk_pass())),
+            (24, _wolf_walk_contact()),
+        ]),
+        ("Run", [
+            (0, mirror_pose(_wolf_run_gather())),
+            (4, mirror_pose(_wolf_run_extend())),
+            (8, _wolf_run_gather()),
+            (12, _wolf_run_extend()),
+            (16, mirror_pose(_wolf_run_gather())),
+        ]),
+        ("Attack", [
+            (0, {
+                "spine": {"pitch": 0.0}, "neck": {"pitch": 0.0}, "head": {"pitch": 0.0},
+                "hips": {"up": 0.0, "forward": 0.0, "pitch": 0.0}, "chest": {"pitch": 0.0},
+                "frontleg.L": {"pitch": 0.0}, "frontleg.R": {"pitch": 0.0},
+                "frontshin.L": {"pitch": 0.0}, "frontshin.R": {"pitch": 0.0},
+                "hindthigh.L": {"pitch": 0.0}, "hindthigh.R": {"pitch": 0.0},
+                "hindshin.L": {"pitch": 0.0}, "hindshin.R": {"pitch": 0.0},
+                "tail": {"pitch": 0.0},
+            }),
+            (11, {
+                "spine": {"pitch": -7.0}, "neck": {"pitch": -12.0}, "head": {"pitch": -8.0},
+                "hips": {"up": -0.055, "forward": -0.04, "pitch": -7.0}, "chest": {"pitch": -3.0},
+                "frontleg.L": {"pitch": -12.0}, "frontleg.R": {"pitch": -12.0},
+                "frontshin.L": {"pitch": -26.0}, "frontshin.R": {"pitch": -26.0},
+                "hindthigh.L": {"pitch": 16.0}, "hindthigh.R": {"pitch": 16.0},
+                "hindshin.L": {"pitch": -34.0}, "hindshin.R": {"pitch": -34.0},
+                "tail": {"pitch": 14.0},
+            }),
+            (15, {
+                "spine": {"pitch": 10.0}, "neck": {"pitch": 12.0}, "head": {"pitch": 14.0},
+                "hips": {"up": 0.015, "forward": 0.12, "pitch": 2.0}, "chest": {"pitch": 3.0},
+                "frontleg.L": {"pitch": 16.0}, "frontleg.R": {"pitch": 16.0},
+                "frontshin.L": {"pitch": -10.0}, "frontshin.R": {"pitch": -10.0},
+                "hindthigh.L": {"pitch": -18.0}, "hindthigh.R": {"pitch": -18.0},
+                "hindshin.L": {"pitch": -14.0}, "hindshin.R": {"pitch": -14.0},
+                "tail": {"pitch": -4.0},
+            }),
+            (20, {
+                "spine": {"pitch": 3.0}, "neck": {"pitch": 0.0}, "head": {"pitch": -4.0},
+                "hips": {"up": -0.01, "forward": 0.02, "pitch": 0.0}, "chest": {"pitch": 0.0},
+                "frontleg.L": {"pitch": 4.0}, "frontleg.R": {"pitch": 4.0},
+                "frontshin.L": {"pitch": -6.0}, "frontshin.R": {"pitch": -6.0},
+                "hindthigh.L": {"pitch": -4.0}, "hindthigh.R": {"pitch": -4.0},
+                "hindshin.L": {"pitch": -6.0}, "hindshin.R": {"pitch": -6.0},
+                "tail": {"pitch": 0.0},
+            }),
+            (30, {
+                "spine": {"pitch": 0.0}, "neck": {"pitch": 0.0}, "head": {"pitch": 0.0},
+                "hips": {"up": 0.0, "forward": 0.0, "pitch": 0.0}, "chest": {"pitch": 0.0},
+                "frontleg.L": {"pitch": 0.0}, "frontleg.R": {"pitch": 0.0},
+                "frontshin.L": {"pitch": 0.0}, "frontshin.R": {"pitch": 0.0},
+                "hindthigh.L": {"pitch": 0.0}, "hindthigh.R": {"pitch": 0.0},
+                "hindshin.L": {"pitch": 0.0}, "hindshin.R": {"pitch": 0.0},
+                "tail": {"pitch": 0.0},
+            }),
+        ]),
+        ("Hurt", [
+            (0, {
+                "spine": {"pitch": -8.0}, "neck": {"pitch": -10.0}, "head": {"pitch": -12.0},
+                "hips": {"up": -0.025, "forward": -0.06}, "chest": {"pitch": -4.0},
+                "frontleg.L": {"pitch": -10.0}, "frontleg.R": {"pitch": -10.0},
+                "frontshin.L": {"pitch": -16.0}, "frontshin.R": {"pitch": -16.0},
+                "hindthigh.L": {"pitch": 8.0}, "hindthigh.R": {"pitch": 8.0},
+                "hindshin.L": {"pitch": -20.0}, "hindshin.R": {"pitch": -20.0},
+                "tail": {"pitch": -6.0},
+            }),
+            (4, {
+                "spine": {"pitch": -13.0}, "neck": {"pitch": -14.0}, "head": {"pitch": -18.0},
+                "hips": {"up": -0.04, "forward": -0.09}, "chest": {"pitch": -7.0},
+                "frontleg.L": {"pitch": -16.0}, "frontleg.R": {"pitch": -16.0},
+                "frontshin.L": {"pitch": -24.0}, "frontshin.R": {"pitch": -24.0},
+                "hindthigh.L": {"pitch": 12.0}, "hindthigh.R": {"pitch": 12.0},
+                "hindshin.L": {"pitch": -28.0}, "hindshin.R": {"pitch": -28.0},
+                "tail": {"pitch": -10.0},
+            }),
+            (12, {
+                "spine": {"pitch": 0.0}, "neck": {"pitch": 0.0}, "head": {"pitch": 0.0},
+                "hips": {"up": 0.0, "forward": 0.0}, "chest": {"pitch": 0.0},
+                "frontleg.L": {"pitch": 0.0}, "frontleg.R": {"pitch": 0.0},
+                "frontshin.L": {"pitch": 0.0}, "frontshin.R": {"pitch": 0.0},
+                "hindthigh.L": {"pitch": 0.0}, "hindthigh.R": {"pitch": 0.0},
+                "hindshin.L": {"pitch": 0.0}, "hindshin.R": {"pitch": 0.0},
+                "tail": {"pitch": 0.0},
+            }),
+        ]),
+        ("Death", [
+            (0, {
+                "spine": {"pitch": -6.0}, "neck": {"pitch": -8.0}, "head": {"pitch": -10.0},
+                "hips": {"up": -0.02, "roll": 0.0}, "chest": {"pitch": -3.0},
+                "frontleg.L": {"pitch": -8.0, "roll": 0.0}, "frontleg.R": {"pitch": -8.0, "roll": 0.0},
+                "frontshin.L": {"pitch": -14.0}, "frontshin.R": {"pitch": -14.0},
+                "hindthigh.L": {"pitch": 8.0, "roll": 0.0}, "hindthigh.R": {"pitch": 8.0, "roll": 0.0},
+                "hindshin.L": {"pitch": -18.0}, "hindshin.R": {"pitch": -18.0},
+                "tail": {"roll": 0.0, "pitch": -6.0},
+            }),
+            (7, {
+                "spine": {"pitch": -3.0}, "neck": {"pitch": -6.0}, "head": {"pitch": -8.0},
+                "hips": {"up": -0.10, "roll": 22.0}, "chest": {"pitch": -2.0},
+                "frontleg.L": {"pitch": -14.0, "roll": -12.0}, "frontleg.R": {"pitch": -10.0, "roll": -8.0},
+                "frontshin.L": {"pitch": -20.0}, "frontshin.R": {"pitch": -18.0},
+                "hindthigh.L": {"pitch": 14.0, "roll": -8.0}, "hindthigh.R": {"pitch": 12.0, "roll": -6.0},
+                "hindshin.L": {"pitch": -26.0}, "hindshin.R": {"pitch": -24.0},
+                "tail": {"roll": 10.0, "pitch": -4.0},
+            }),
+            (18, {
+                "spine": {"pitch": 5.0}, "neck": {"pitch": 6.0}, "head": {"pitch": 4.0},
+                "hips": {"up": -0.32, "roll": 72.0}, "chest": {"pitch": 2.0},
+                "frontleg.L": {"pitch": -20.0, "roll": -18.0}, "frontleg.R": {"pitch": -16.0, "roll": -14.0},
+                "frontshin.L": {"pitch": -26.0}, "frontshin.R": {"pitch": -24.0},
+                "hindthigh.L": {"pitch": 18.0, "roll": -12.0}, "hindthigh.R": {"pitch": 16.0, "roll": -10.0},
+                "hindshin.L": {"pitch": -34.0}, "hindshin.R": {"pitch": -32.0},
+                "tail": {"roll": 16.0, "pitch": -2.0},
+            }),
+            (36, {
+                "spine": {"pitch": 4.0}, "neck": {"pitch": 4.0}, "head": {"pitch": 2.0},
+                "hips": {"up": -0.36, "roll": 80.0}, "chest": {"pitch": 2.0},
+                "frontleg.L": {"pitch": -22.0, "roll": -20.0}, "frontleg.R": {"pitch": -18.0, "roll": -16.0},
+                "frontshin.L": {"pitch": -28.0}, "frontshin.R": {"pitch": -26.0},
+                "hindthigh.L": {"pitch": 20.0, "roll": -14.0}, "hindthigh.R": {"pitch": 18.0, "roll": -12.0},
+                "hindshin.L": {"pitch": -36.0}, "hindshin.R": {"pitch": -34.0},
+                "tail": {"roll": 18.0, "pitch": -2.0},
+            }),
+        ]),
+    ]
+
+
+# ---------------------------------------------------------------------------
 # Scene, export and save helpers
 # ---------------------------------------------------------------------------
 
@@ -1304,13 +1973,13 @@ def parent_identity(child, parent):
     child.scale = (1.0, 1.0, 1.0)
 
 
-def export_asset(root, path):
+def export_asset(root, path, skinned=False):
     bpy.ops.object.select_all(action="DESELECT")
     objects = [root] + list(root.children_recursive)
     for obj in objects:
         obj.select_set(True)
     bpy.context.view_layer.objects.active = root
-    bpy.ops.export_scene.gltf(
+    options = dict(
         filepath=str(path),
         export_format="GLB",
         use_selection=True,
@@ -1323,12 +1992,26 @@ def export_asset(root, path):
         export_image_format="NONE",
         export_cameras=False,
         export_lights=False,
-        export_animations=False,
-        export_skins=False,
+        export_animations=skinned,
+        export_skins=skinned,
         export_morph=False,
         export_extras=False,
         export_attributes=False,
     )
+    if skinned:
+        # One glTF animation per Blender action, sampled every frame so the
+        # playback in Godot is exactly the authored curve.
+        options.update(
+            export_animation_mode="NLA_TRACKS",
+            export_frame_range=False,
+            export_force_sampling=True,
+            export_anim_single_armature=True,
+            export_optimize_animation_size=False,
+            export_bake_animation=False,
+            export_reset_pose_bones=True,
+        )
+    supported = bpy.ops.export_scene.gltf.get_rna_type().properties.keys()
+    bpy.ops.export_scene.gltf(**{k: v for k, v in options.items() if k in supported})
     bpy.ops.object.select_all(action="DESELECT")
 
 
@@ -1422,6 +2105,9 @@ def configure_scene():
     scene.render.resolution_y = 900
     scene.render.resolution_percentage = 100
     scene.render.image_settings.file_format = "PNG"
+    scene.render.fps = FPS
+    scene.frame_start = 1
+    scene.frame_end = 1
     scene.view_settings.view_transform = "Standard"
     scene.view_settings.look = "None"
     scene.display.shading.light = "STUDIO"
@@ -1443,10 +2129,13 @@ def write_readme_text():
         "Showcase contains instanced copies in a row and is what you see on opening.\n"
         "To edit: in the Outliner enable one source collection (and disable Showcase);\n"
         "the instance in Showcase updates automatically.\n"
-        "Roots: Warrior (+ SwordPivot empty with child Sword), Wolf, Pine, Rock, Campfire.\n"
+        "Roots: Warrior (rigged), Wolf (rigged), Pine, Rock, Campfire.\n"
+        "Warrior and Wolf carry an armature (WarriorSkeleton/WolfSkeleton) with six\n"
+        "actions each: Idle, Walk, Run, Attack, Hurt, Death. The sword is skinned to hand.R.\n"
         "GLB files are regenerated deterministically by build_assets.py next to this file;\n"
         "run: blender --background --factory-startup --python art-source/blender/build_assets.py\n"
-        "SwordPivot local +Y (after glTF import) runs from the grip toward the blade tip.\n"
+        "The rig is skinned procedurally: every vertex belongs to the two closest bones of\n"
+        "its part chain; the sword follows hand.R.\n"
         "Original project assets, MIT (see LICENSE in the repository root).\n"
     )
 
@@ -1470,7 +2159,11 @@ def main():
         root, objects = builder_fn(coll)
         asset_colls[coll_name] = coll
         exported[coll_name] = (root, objects)
-        export_asset(root, MODEL_DIR / (coll_name.lower() + ".glb"))
+        export_asset(
+            root,
+            MODEL_DIR / (coll_name.lower() + ".glb"),
+            skinned=coll_name in ("Warrior", "Wolf"),
+        )
         print("EXPORTED", coll_name, "objects=", [o.name for o in objects])
 
     # Turn the current world-space layout into the tidy .blend showcase.
