@@ -603,6 +603,27 @@ const lunges=[
   [.62,8,43.5,-80.5,-.02,0,.55,18],
   [.82,24,24,-24,.15,.35,.2,6]
 ];
+// Axe keys add one more value — the roll of the blade around the haft.
+// [time, X Y Z of the right hand, haft azimuth, haft elevation, blade roll,
+//  chest turn, crouch]. Contact is always at 0.5. Axes never thrust: the light
+// series is two horizontal cuts followed by an overhead chop, the heavy is a
+// deep overhead slam, and the rush is a diagonal cleave driven by the whole body.
+const axeSlashes=[
+  [[.24,34,34,-10,1.25,1.15,.15,-.55,3],[.5,0,18,-30,-1,.35,.85,.65,10],[.65,-10,12,-26,-1.45,.1,1,.82,12]],
+  [[.24,-8,30,-14,-1.05,1.05,0,.55,3],[.5,34,20,-32,1,.25,1.55,-.65,10],[.64,38,13,-26,1.5,0,1.6,-.8,12]],
+  [[.26,22,46,-18,3,1.25,1.57,-.25,2],[.4,20,44,-20,3.02,1.22,1.57,-.2,3],[.5,10,16,-30,0,-.85,1.57,.05,14],[.63,7,6,-24,0,-1.08,1.57,.05,17]]
+];
+const axeHeavy=[
+  [.26,22,50,-14,2.9,1.32,1.57,-.3,0],
+  [.4,22,52,-16,2.95,1.35,1.57,-.28,-2],
+  [.5,8,10,-27,0,-1,1.57,0,22],
+  [.65,5,5,-23,0,-1.12,1.57,.06,23]
+];
+const axeRush=[
+  [.22,32,40,-4,1.1,1.2,.15,-.5,2],
+  [.5,0,18,-32,-1.05,.2,.9,.7,10],
+  [.66,-12,8,-28,-1.5,-.15,1,.9,13]
+];
 function swing(keys,p,base){
   let prev=base, a=0;
   for(const row of keys){
@@ -679,7 +700,8 @@ export function makeHuman(kind='hero'){
   }
   let time=0,phase=0,pace=0,guard=0,ready=0;
   const start=new V(), end=new V(), pole=new V();
-  const wristAxis=new V(),inverseGrip=new THREE.Quaternion();
+  const wristAxis=new V(),inverseGrip=new THREE.Quaternion(),gripQ=new THREE.Quaternion();
+  const shaftDir=new V(),axeLeft=new V();
   const shieldFace=new THREE.Quaternion(),shieldRoll=new THREE.Quaternion(),armY=new V(),armZ=new V(),axisX=new V(1,0,0);
   const freePoleR=new V(.6,.3,1), dropPoleL=new V(-.8,.6,1.2), lungePoleL=new V(-1.1,-.35,.3);
   function animate(dt=0,state={}){
@@ -693,6 +715,7 @@ export function makeHuman(kind='hero'){
     ready=mix(ready,lock||block||combat?1:0,1-Math.exp(-11*t));
     const active=ramp(0,.19,p)*(1-ramp(.8,1,p));
     const cut=action==='heavy'||action==='light'||action==='lunge', heavy=action==='heavy', lunge=action==='lunge';
+    const axe=armament==='axe'&&!archer;
     const lun=lunge?ramp(0,.15,p)*(1-ramp(.74,.95,p)):0;
     const dying=action==='dead', death=dying?ramp(.02,.92,p):0;
     const roll=action==='roll'?ramp(0,.27,p)*(1-ramp(.71,1,p)):0;
@@ -715,7 +738,16 @@ export function makeHuman(kind='hero'){
     const freeGrip=[24+1.2*breath+abs(step)*3, -8+2*gait+abs(step)*2, -6+step*(9+run*9), .46+.03*breath, -.30+.03*breath+run*.12];
     // Guard: blade raised forward on the right, shield covering the left flank.
     const guardGrip=!archer&&armament==='sword'?[30+.6*breath+2*gait,7+6*run+2*abs(step),-24+5*step,.18+.025*breath+.035*step,.55+.03*breath+.08*run+.04*step]:[38+breath*1.22+8*gait, -4+run*16*gait+abs(step)*7, -15+step*(21+run*9), 1.01+.085*breath+.28*step, -.43+.036*breath+.21*run*gait];
-    let grip=blend(freeGrip,guardGrip,ready);
+    let grip=blend(freeGrip,guardGrip,ready), axeRoll=0, twoHand=0;
+    if(axe){
+      // The axe is carried head-up at the right shoulder. Without a shield the
+      // left hand closes on the haft below the right one; with a shield it stays
+      // on the grip and the axe is wielded one-handed.
+      const freeAxe=buckler?[27,5,-12,.48,1.08]:[24,18,-14,1.218,.497];
+      const guardAxe=buckler?[30,12,-18,.50,.96]:[22,23,-20,1.405,.720];
+      grip=blend(freeAxe,guardAxe,ready);
+      axeRoll=mix(buckler?1.3:1.5,buckler?1.2:1.65,ready);
+    }
     // Strapped shield: free carry at the flank, guard canted a quarter left, the
     // block lifts it square to the enemy, and a strike drops it to the left hip.
     const freeL=[-23-step*2,-9+abs(step)*1.5,-8-step*(5+run*4)];
@@ -723,14 +755,21 @@ export function makeHuman(kind='hero'){
     let lGrip=buckler?blend(freeL,guardL,ready):[-34,-7+abs(step)*(8+9*run),-12-step*(26+run*12)];
     let leftRot=buckler?[.04,.16,-.05]:[-.2,1.19,.14];
     if(cover){
-      grip=blend(grip,buckler?[34,27,-19,-.12,1.2]:[25,44,-48,-1.13,.58],cover);
+      if(axe){grip=blend(grip,[32,6,-3,1.55,1.15],cover);axeRoll=mix(axeRoll,1.35,cover);}
+      else grip=blend(grip,buckler?[34,27,-19,-.12,1.2]:[25,44,-48,-1.13,.58],cover);
       lGrip=blend(lGrip,buckler?[2,38,-38]:[-24,35,-44],cover);
       leftRot=blend(leftRot,buckler?[.03,.09,-.08]:[.025,.11,-.11],cover);
       lift+=7*cover;
     }
     if(cut){
-      const a=swing(lunge?lunges:slashes[heavy?3:combo%3],p,[...grip,twist,0]);
-      grip=a.slice(0,5); twist=a[5]; lift+=a[6];
+      let a;
+      if(axe){
+        a=swing(lunge?axeRush:heavy?axeHeavy:axeSlashes[combo%3],p,[...grip,axeRoll,twist,0]);
+        grip=a.slice(0,5); axeRoll=a[5]; twist=a[6]; lift+=a[7];
+      }else{
+        a=swing(lunge?lunges:slashes[heavy?3:combo%3],p,[...grip,twist,0]);
+        grip=a.slice(0,5); twist=a[5]; lift+=a[6];
+      }
       if(lunge){
         // Fencing lunge: the trunk drives forward over the bent front leg while
         // the shield arm sweeps back as a counterweight.
@@ -759,6 +798,7 @@ export function makeHuman(kind='hero'){
     if(stun){
       grip=blend(grip,[57,16,13,1.57,-.49],stun);
       lGrip=blend(lGrip,[-34,32,-24],stun);
+      if(axe) axeRoll=mix(axeRoll,1.5,stun);
       lift+=9*stun;
     }
     const curl=max(roll,death);
@@ -766,11 +806,24 @@ export function makeHuman(kind='hero'){
       grip=blend(grip,[35,39,-41,1.57,.01],roll);
       lGrip=blend(lGrip,[-31,46,-47],roll);
       leftRot=blend(leftRot,[0,.22,0],roll);
+      if(axe) axeRoll=mix(axeRoll,1.1,roll);
     }
     if(death){
       grip=blend(grip,[66,10,7,1.56,-.45],death);
       lGrip=blend(lGrip,[-68,21,7],death);
       leftRot=blend(leftRot,[0,.12,.15],death);
+      if(axe) axeRoll=mix(axeRoll,1.3,death);
+    }
+    if(axe&&!buckler){
+      // The second hand rides the haft 22 cm below the dominant hand. It lets go
+      // to drink or fall, but stays closed through the whole swing and roll. On a
+      // heavy recoil it slides a little toward the butt so the arm never loses it.
+      const ce=cos(grip[4]);
+      shaftDir.set(ce*sin(grip[3]),sin(grip[4]),-ce*cos(grip[3]));
+      axeLeft.set(grip[0],grip[1],grip[2]).addScaledVector(shaftDir,-(22+8*stun));
+      const release=max(heal,death);
+      lGrip=blend([axeLeft.x,axeLeft.y,axeLeft.z],lGrip,release);
+      twoHand=1-release;
     }
     const height=93.1-(6.8+run*4.8)*gait+bounce-lift+.43*breath;
     hips.position.set(step*2.65,mix(mix(height,61-4*sin(spin*PI),roll),13.9,death),-6.5*lun);
@@ -830,7 +883,8 @@ export function makeHuman(kind='hero'){
       wristAxis.subVectors(limbs[1].lower.position,right.position).applyQuaternion(inverseGrip);
       const twist=Math.atan2(wristAxis.x,Math.max(3,wristAxis.z));
       right.rotateY(mix(twist,heavy?1.25:.10,cut?active:0));
-    }else right.rotateY(mix(-1.26,heavy?1.15:.14,max(cut?active:0,cover)));
+    }else if(axe) right.rotateY(axeRoll);
+    else right.rotateY(mix(-1.26,heavy?1.15:.14,max(cut?active:0,cover)));
     // A strapped shield turns with the forearm, and the bearer rolls the arm
     // (pronation) so the plate stays upright on the hips; the fist shut on the
     // grip bar simply follows the shield. Without a shield (or while drinking)
@@ -844,6 +898,7 @@ export function makeHuman(kind='hero'){
       shieldMount.quaternion.multiply(shieldRoll);
       left.quaternion.copy(shieldMount.quaternion);
     }else left.rotation.set(...leftRot,'YXZ');
+    if(twoHand>0){gripQ.copy(right.quaternion);left.quaternion.slerp(gripQ,twoHand);}
     if(roll){
       // Ground the rolling body on successive contact points (toe, shoulder,
       // curved back, heel). Done in rig space so root needn't be in a scene.

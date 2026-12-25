@@ -1,0 +1,43 @@
+Godot 4.8 stable (official), Windows 10, 25.12.2026
+Интеграционная ветка godot-migration; импорт res://assets выполнен без ошибок.
+
+test_balance.gd   exit 0   46 проверок, 0 провалов   TEST_BALANCE ok
+test_save.gd      exit 0  104 проверки, 0 провалов   SAVE_ROUNDTRIP ok; TEST_SAVE ok
+test_audio.gd     exit 0  254 проверки, 0 провалов   TEST_AUDIO ok
+test_slice.gd     exit 0  143 проверки, 0 провалов   TEST_SLICE ok
+test_benchmark.gd exit 0   23 проверки, 0 провалов   TEST_BENCHMARK ok
+test_quality.gd   exit 0   81 проверка, 0 провалов   TEST_QUALITY ok
+playtest_visual.gd (окно 1280×720) exit 0  25 проверок, 0 провалов  PLAYTEST_VISUAL ok
+Итого headless: 651 проверка, 0 провалов.
+
+Ручная приёмка пользователем 25.12.2026: 60 FPS, волк убит, герой погиб от волка,
+картинка работает (запуск экспортированного .exe на текущем ПК).
+
+Экспорт: godot/build/windows/VolchiyBrod.exe
+  размер: 106107136 байт
+  SHA-256: DC33F46B6B94A503AAB372FBB26AD8944C29143A3C7006C8C25D88CE03EFF77F
+  PCK встроен; Windows Desktop x86_64; Godot 4.8 stable; Compatibility.
+
+Benchmark экспортированного .exe (профиль medium по умолчанию, после всех правок):
+  окно/viewport 1280×720, gl_compatibility, opengl3_angle, Intel HD Graphics 620
+  928 кадров за 15.0095 с после прогрева 111 кадров:
+  avg 61.83 FPS; 1% low 35.09 FPS; p95 21.731 мс; p99 25.939 мс; max 33.289 мс.
+  JSON: docs/evidence/godot-benchmark.json; PNG: docs/evidence/godot-benchmark.png.
+  Ранее (до профилей) 70.54 FPS avg / 46.82 low1 / p95 16.434 мс; разница — фоновая
+  нагрузка общей машины. A/B в одинаковых условиях: старая сборка 57.68 и 52.60 avg,
+  новая 61.80 и 62.12 avg (регрессии нет).
+  Профили на HD 620: low 55.78 avg / 31.40 low1 / p95 24.552; high 33.48 avg / 23.62
+  low1 / p95 39.612. High — для 3080-стенда, не для HD 620.
+  JSON low/high: docs/evidence/godot-quality-low-hd620.json, godot-quality-high-hd620.json.
+
+Браузерная версия (из корня, после всех изменений):
+  node build.cjs       exit 0  Built index.html: 1138 KiB
+  node verify.cjs      exit 0  все проверки логики/рендеров прошли
+  node test.cjs start  exit 0
+  node test.cjs native exit 0
+  node test.cjs nogl   exit 0  backend: cpu
+  index.html не изменился после сборки; main и origin/main = 6bb8f4a.
+
+Примечание: test_audio.gd, test_slice.gd и test_quality.gd печатают нефатальные
+предупреждения Godot об объектах/ресурсах при завершении процесса (код 0).
+Звук на слух не проверялся; LUFS/true peak не измерялись.

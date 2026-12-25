@@ -88,7 +88,7 @@ async function boot(){
   const samples=new Float32Array(120);let count=0,index=0,elapsed=0,adaptive=0,frames=0,slow=0;
   function stats(){
     const set=samples.slice(0,count).sort(),sum=set.reduce((a,b)=>a+b,0),mean=sum/(count||1);
-    return {backend,reason,framesDrawn,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,mode:g.mode,x:g.p.x,z:g.p.z,armor:g.s.armor,shield:g.s.shield,hp:g.s.hp,
+    return {backend,reason,framesDrawn,draws:renderer.info.render.calls,triangles:renderer.info.render.triangles,mode:g.mode,x:g.p.x,z:g.p.z,armor:g.s.armor,shield:g.s.shield,weapon:g.s.weapon,action:g.action,progress:+g.progress.toFixed(3),combo:g.combo,combat:g.combat,block:g.block,lock:!!g.lock,hp:g.s.hp,
       fps:mean?+(1000/mean).toFixed(1):0,frameMs:+mean.toFixed(2),p95:+(set[Math.floor(count*.95)]||0).toFixed(1),bootMs:Math.round(readyAt-started),buildMs:Math.round(buildMs),pixelRatio:+renderer.getPixelRatio().toFixed(2),fast,pending:g.world.pending()};
   }
   function monitor(ms){

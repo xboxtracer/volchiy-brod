@@ -1,0 +1,70 @@
+{
+  "ok": true,
+  "errors": [],
+  "timestamp": "2026-12-25T14:29:57Z",
+  "engine_version": "4.8-stable (official)",
+  "os": "Windows",
+  "renderer": "gl_compatibility",
+  "current_method": "gl_compatibility",
+  "rendering_driver": "opengl3",
+  "adapter_name": "NVIDIA GeForce RTX 3080",
+  "adapter_vendor": "NVIDIA",
+  "window": {
+    "width": 1280,
+    "height": 720
+  },
+  "window_requested": {
+    "width": 1280,
+    "height": 720
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "quality": "medium",
+  "quality_preset": {
+    "title": "Средняя",
+    "note": "Исходные настройки среза: тени 2048, 2 каскада, 58 м, туман 0.011. 60 FPS на HD 620.",
+    "render_scale": 1.0,
+    "msaa": "off",
+    "shadow_atlas": 2048,
+    "shadow_splits": 2,
+    "shadow_max_distance": 58.0,
+    "shadow_split_1": 0.28,
+    "shadow_split_2": 0.3,
+    "shadow_split_3": 0.55,
+    "fog_density": 0.011,
+    "camera_far": 180.0
+  },
+  "viewport_scaling_3d": 1.0,
+  "viewport_msaa_3d": 0,
+  "screenshot": {
+    "path": "C:\\Users\\Overlord\\Documents\\volchiy-brod\\docs\\evidence\\3080\\3080-medium-1.png",
+    "width": 1280,
+    "height": 720,
+    "actual_viewport_size": [
+      1280,
+      720
+    ],
+    "resized": false
+  },
+  "vsync_disabled": true,
+  "warmup_seconds": 2.0,
+  "warmup_frames": 1683,
+  "requested_seconds": 30.0,
+  "scenario": "автономный: сближение с волком, орбита камеры, удары; после победы/гибели — новый поход",
+  "low_1pct_definition": "средний FPS по самым медленным 1% кадров: 1000 * n / сумма их мс",
+  "p95_definition": "95-й процентиль времени кадра (ближайший ранг)",
+  "frames": 32740,
+  "duration_seconds": 30.0002289999999,
+  "avg_fps": 1091.32500288582,
+  "avg_frame_ms": 0.916317318265116,
+  "low_1pct_fps": 738.942972584539,
+  "low_1pct_frames": 327,
+  "p95_frame_ms": 1.125,
+  "p99_frame_ms": 1.248,
+  "median_frame_ms": 0.909,
+  "max_frame_ms": 4.71,
+  "min_frame_ms": 0.619,
+  "measured_duration_seconds": 30.000229
+}

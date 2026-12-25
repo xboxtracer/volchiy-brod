@@ -2,6 +2,10 @@
 /node_modules/
 /Volchiy-brod.zip
 /test-*.png
+/.worktrees/
+/godot/.godot/
+/godot/build/
+/godot/.tmp/
 
 # Файлы ОС
 .DS_Store

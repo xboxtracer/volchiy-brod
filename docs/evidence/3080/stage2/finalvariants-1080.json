@@ -1,0 +1,70 @@
+{
+  "ok": true,
+  "errors": [],
+  "timestamp": "2026-12-25T15:14:57Z",
+  "engine_version": "4.8-stable (official)",
+  "os": "Windows",
+  "renderer": "gl_compatibility",
+  "current_method": "gl_compatibility",
+  "rendering_driver": "opengl3",
+  "adapter_name": "NVIDIA GeForce RTX 3080",
+  "adapter_vendor": "NVIDIA",
+  "window": {
+    "width": 1920,
+    "height": 1080
+  },
+  "window_requested": {
+    "width": 1920,
+    "height": 1080
+  },
+  "viewport": {
+    "width": 1920,
+    "height": 1080
+  },
+  "quality": "high",
+  "quality_preset": {
+    "title": "Высокая",
+    "note": "MSAA 2×, тени 4096, 4 каскада, 96 м, дальность 230 м. Для дискретной видеокарты; на HD 620 не включать.",
+    "render_scale": 1.0,
+    "msaa": "2x",
+    "shadow_atlas": 4096,
+    "shadow_splits": 4,
+    "shadow_max_distance": 96.0,
+    "shadow_split_1": 0.12,
+    "shadow_split_2": 0.32,
+    "shadow_split_3": 0.62,
+    "fog_density": 0.009,
+    "camera_far": 230.0
+  },
+  "viewport_scaling_3d": 1.0,
+  "viewport_msaa_3d": 1,
+  "screenshot": {
+    "path": "C:\\Users\\Overlord\\Documents\\volchiy-brod\\docs\\evidence\\3080\\stage2\\finalvariants-1080.png",
+    "width": 1920,
+    "height": 1080,
+    "actual_viewport_size": [
+      1920,
+      1080
+    ],
+    "resized": false
+  },
+  "vsync_disabled": true,
+  "warmup_seconds": 2.0,
+  "warmup_frames": 1315,
+  "requested_seconds": 30.0,
+  "scenario": "автономный: сближение с волком, орбита камеры, удары; после победы/гибели — новый поход",
+  "low_1pct_definition": "средний FPS по самым медленным 1% кадров: 1000 * n / сумма их мс",
+  "p95_definition": "95-й процентиль времени кадра (ближайший ранг)",
+  "frames": 21980,
+  "duration_seconds": 30.0005430000001,
+  "avg_fps": 732.653405640023,
+  "avg_frame_ms": 1.36490186533212,
+  "low_1pct_fps": 513.516745570039,
+  "low_1pct_frames": 219,
+  "p95_frame_ms": 1.715,
+  "p99_frame_ms": 1.816,
+  "median_frame_ms": 1.403,
+  "max_frame_ms": 5.535,
+  "min_frame_ms": 0.915,
+  "measured_duration_seconds": 30.000543
+}

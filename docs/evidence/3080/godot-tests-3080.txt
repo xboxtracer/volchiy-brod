@@ -1,0 +1,798 @@
+Godot 4.8 headless tests on RTX 3080 stand, 2026-12-25T17:28:53.1606696+03:00
+
+
+==== test_balance exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== test_balance: таблица урона ===
+БАЛАНС | Воин > Волк | HP 60 | урон 20 | ударов 3 | цель 2–4
+БАЛАНС | Волк > Воин | HP 100 | урон 18 | ударов 6 | цель 5–8
+--- цели ---
+  ok  волк умирает за 3 удара воина (цель 2–4)
+  ok  3 входит в цель 2–4
+  ok  герой погибает от 6 ударов волка (цель 5–8)
+  ok  6 входит в цель 5–8
+  ok  оба удара положительны
+  ok  3 удара воина снимают всё здоровье волка
+  ok  2 удара воина волка не убивают
+  ok  5 ударов волка героя не убивают
+  ok  6 ударов волка снимают всё здоровье героя
+--- формула round(attack * 100 / (100 + defense)) ---
+  ok  defense 0: 20 > 20
+  ok  defense 0: 18 > 18
+  ok  defense 100 вдвое уменьшает урон: 10 > 5
+  ok  10 при defense 50: 6.67 > 7 (следующий шаг после 6)
+  ok  7 при defense 33: 5.26 > 5
+  ok  3 при defense 20: 2.5 > 3 (round половины вверх)
+  ok  9 при defense 20: 7.5 > 8 (round половины вверх)
+  ok  6 при defense 20: ровно 5
+  ok  сетка 80 пар attack?defense совпадает с формулой (расхождений: 0)
+  ok  рост защиты никогда не увеличивает урон
+--- граничные случаи ---
+  ok  attack 0 > 0
+  ok  отрицательный attack > 0
+  ok  отрицательная защита трактуется как 0
+  ok  огромная защита не обнуляет удар: минимум 1
+  ok  attack 1 и огромная защита > минимум 1
+  ok  attack 20 и огромная защита > минимум 1
+  ok  урон с большой защитой положителен
+  ok  минимум урона равен MIN_DAMAGE
+  ok  большой attack без защиты не теряет точность
+  ok  константа воина совпадает с формулой
+  ok  константа волка совпадает с формулой
+--- удары до убийства ---
+  ok  60 HP / 20 = 3 удара
+  ok  100 HP / 18 = 6 ударов
+  ok  60 HP / 19 = 4 удара (округление вверх)
+  ok  1 HP / 1 = 1 удар
+  ok  хватает одного удара
+  ok  18 HP / 17 = 2 удара
+  ok  нулевой урон > -1
+  ok  нулевое здоровье > 0 ударов
+  ok  ровно хватает одного удара
+--- валидатор целей ---
+  ok  Balance.validate() возвращает ok
+  ok  ошибок валидатора нет
+  ok  две строки таблицы: воин>волк и волк>воин
+  ok  строка «Воин > Волк» в цели 2–4
+  ok  строка «Воин > Волк» использует ту же формулу
+  ok  строка «Волк > Воин» в цели 5–8
+  ok  строка «Волк > Воин» использует ту же формулу
+Проверок: 46, провалов: 0
+TEST_BALANCE ok
+
+==== test_save exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== test_save: round-trip, .bak, версии, валидация ===
+  ok  валидный снимок A проходит migrate
+  ok  валидный снимок B проходит migrate
+  ok  отсутствующий файл > missing
+  ok  missing: used_backup = false
+  ok  load_freshest без файлов > отказ
+  ok  первая атомарная запись
+  ok  primary создан
+  ok  после первой записи .bak нет
+  ok  временный .tmp не остался
+  ok  round-trip: прочитан primary
+  ok  round-trip: данные совпадают с нормализованным снимком A
+  ok  версия после загрузки — int 1
+  ok  hp после загрузки — int
+  ok  seed после загрузки — int
+  ok  загруженные данные состоят из простых типов
+  ok  data: ключ — строка
+  ok  data.version: простой тип
+  ok  data: ключ — строка
+  ok  data.seed: простой тип
+  ok  data: ключ — строка
+  ok  data.saved_at: простой тип
+  ok  data: ключ — строка
+  ok  data.saved_at_unix: простой тип
+  ok  data: ключ — строка
+  ok  data.kills: простой тип
+  ok  data: ключ — строка
+  ok  data.player: ключ — строка
+  ok  data.player.x: простой тип
+  ok  data.player: ключ — строка
+  ok  data.player.z: простой тип
+  ok  data.player: ключ — строка
+  ok  data.player.hp: простой тип
+  ok  data: ключ — строка
+  ok  data.wolf: ключ — строка
+  ok  data.wolf.state: простой тип
+  ok  data.wolf: ключ — строка
+  ok  data.wolf.x: простой тип
+  ok  data.wolf: ключ — строка
+  ok  data.wolf.z: простой тип
+  ok  data.wolf: ключ — строка
+  ok  data.wolf.hp: простой тип
+  ok  data: ключ — строка
+  ok  data.camera_yaw: простой тип
+  ok  в JSON нет объектов/ресурсов/store_var
+  ok  JSON.parse_string даёт version как float
+  ok  migrate нормализует version к int
+  ok  migrate(JSON) даёт тот же нормализованный снимок
+  ok  вторая атомарная запись
+  ok  вторая запись создала .bak
+  ok  .tmp не остался после второй записи
+  ok  primary содержит снимок B
+  ok  .bak содержит прежний снимок A
+  ok  повреждённый primary > загружен .bak
+  ok  из .bak пришёл валидный прежний снимок A (B был в повреждённом primary)
+  ok  невалидный primary (hp 999) > загружен .bak
+  ok  после невалидного primary данные из .bak (снимок A)
+  ok  невалидный hp 999 не попал в игру
+  ok  валидный .bak существует перед проверкой новой версии
+  ok  primary версии 2 отвергнут (newer_version)
+  ok  новая версия не подменилась старым .bak
+  ok  load_freshest тоже отказывает при новой версии
+  ok  подготовка path2: запись A
+  ok  подготовка path2: запись B (A > .bak)
+  ok  новая .bak отвергнута и не загружена молча
+  ok  primary отсутствует > валидный .bak загружен
+  ok  тест не создавал primary для only_backup
+  ok  подготовка fresh_a
+  ok  подготовка fresh_b
+  ok  load_freshest выбирает самый свежий валидный слот
+  ok  порядок аргументов не мешает выбрать свежий слот
+  ok  load_freshest без файлов > missing
+  ok  migrate: version — int
+  ok  migrate: версия равна SAVE_VERSION
+  ok  migrate: неполный снимок отвергнут
+  ok  migrate: null отвергнут
+  ok  migrate: массив вместо объекта отвергнут
+  ok  валидация отвергает: hp 0
+  ok  валидация отвергает: hp 101
+  ok  валидация отвергает: живой волк с hp 0
+  ok  валидация отвергает: мёртвый волк с hp 60
+  ok  валидация отвергает: неизвестное состояние волка
+  ok  валидация отвергает: x вне мира
+  ok  валидация отвергает: z вне мира
+  ok  валидация отвергает: yaw вне диапазона
+  ok  валидация отвергает: saved_at_unix NAN
+  ok  валидация отвергает: saved_at_unix INF
+  ok  валидация отвергает: seed не целое
+  ok  валидация отвергает: kills отрицательный
+  ok  валидация отвергает: version 1.5
+  ok  валидация отвергает: version 0
+  ok  валидация отвергает: нет saved_at
+  ok  валидация отвергает: нет version
+  ok  валидация отвергает: нет player.hp
+  ok  валидация отвергает: player.z строка
+  ok  валидация отвергает: player.x NAN
+  ok  валидация отвергает: version строка
+  ok  save_atomic отвергает невалидный снимок с сообщением
+  ok  невалидная запись не создала файлов
+  ok  подготовка файла-блокера каталога
+  ok  save_atomic возвращает ok=false при недоступном каталоге
+  ok  save_atomic сообщает текст ошибки записи
+  ok  файл в заблокированном каталоге не создан
+  ok  битый JSON без .bak > invalid, без падения
+  ok  отсутствующий empty.json > отказ
+Проверок: 104, провалов: 0
+SAVE_ROUNDTRIP ok
+TEST_SAVE ok
+
+==== test_audio exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== test_audio: шины, кривая, маршрутизация, WAV ===
+--- WAV: заголовок, PCM, не-тишина ---
+  ok  WAV существует: music.wav
+  ok  music.wav: корректный PCM WAV ()
+  ok  music.wav: PCM 16 бит, 44100 Гц
+  ok  music.wav: моно или стерео
+  ok  music.wav: длительность 16.00 с
+  ok  music.wav: не тишина (peak 0.500, rms 0.1429)
+  ok  music.wav: ненулевые сэмплы присутствуют
+  WAV music.wav: 16.00 с, ch=2, 44100 Гц, 16 бит, peak=0.500, rms=0.1429, ненулевых=1410401
+  ok  WAV существует: wind.wav
+  ok  wind.wav: корректный PCM WAV ()
+  ok  wind.wav: PCM 16 бит, 44100 Гц
+  ok  wind.wav: моно или стерео
+  ok  wind.wav: длительность 12.00 с
+  ok  wind.wav: не тишина (peak 0.500, rms 0.0683)
+  ok  wind.wav: ненулевые сэмплы присутствуют
+  WAV wind.wav: 12.00 с, ch=2, 44100 Гц, 16 бит, peak=0.500, rms=0.0683, ненулевых=1055148
+  ok  WAV существует: swing_1.wav
+  ok  swing_1.wav: корректный PCM WAV ()
+  ok  swing_1.wav: PCM 16 бит, 44100 Гц
+  ok  swing_1.wav: моно или стерео
+  ok  swing_1.wav: длительность 0.22 с
+  ok  swing_1.wav: не тишина (peak 0.550, rms 0.1298)
+  ok  swing_1.wav: ненулевые сэмплы присутствуют
+  WAV swing_1.wav: 0.22 с, ch=1, 44100 Гц, 16 бит, peak=0.550, rms=0.1298, ненулевых=9505
+  ok  WAV существует: swing_2.wav
+  ok  swing_2.wav: корректный PCM WAV ()
+  ok  swing_2.wav: PCM 16 бит, 44100 Гц
+  ok  swing_2.wav: моно или стерео
+  ok  swing_2.wav: длительность 0.25 с
+  ok  swing_2.wav: не тишина (peak 0.550, rms 0.1216)
+  ok  swing_2.wav: ненулевые сэмплы присутствуют
+  WAV swing_2.wav: 0.25 с, ch=1, 44100 Гц, 16 бит, peak=0.550, rms=0.1216, ненулевых=10783
+  ok  WAV существует: swing_3.wav
+  ok  swing_3.wav: корректный PCM WAV ()
+  ok  swing_3.wav: PCM 16 бит, 44100 Гц
+  ok  swing_3.wav: моно или стерео
+  ok  swing_3.wav: длительность 0.28 с
+  ok  swing_3.wav: не тишина (peak 0.550, rms 0.1456)
+  ok  swing_3.wav: ненулевые сэмплы присутствуют
+  WAV swing_3.wav: 0.28 с, ch=1, 44100 Гц, 16 бит, peak=0.550, rms=0.1456, ненулевых=12102
+  ok  WAV существует: hit_1.wav
+  ok  hit_1.wav: корректный PCM WAV ()
+  ok  hit_1.wav: PCM 16 бит, 44100 Гц
+  ok  hit_1.wav: моно или стерео
+  ok  hit_1.wav: длительность 0.19 с
+  ok  hit_1.wav: не тишина (peak 0.860, rms 0.2151)
+  ok  hit_1.wav: ненулевые сэмплы присутствуют
+  WAV hit_1.wav: 0.19 с, ch=1, 44100 Гц, 16 бит, peak=0.860, rms=0.2151, ненулевых=8368
+  ok  WAV существует: hit_2.wav
+  ok  hit_2.wav: корректный PCM WAV ()
+  ok  hit_2.wav: PCM 16 бит, 44100 Гц
+  ok  hit_2.wav: моно или стерео
+  ok  hit_2.wav: длительность 0.22 с
+  ok  hit_2.wav: не тишина (peak 0.860, rms 0.2123)
+  ok  hit_2.wav: ненулевые сэмплы присутствуют
+  WAV hit_2.wav: 0.22 с, ch=1, 44100 Гц, 16 бит, peak=0.860, rms=0.2123, ненулевых=9434
+  ok  WAV существует: hit_3.wav
+  ok  hit_3.wav: корректный PCM WAV ()
+  ok  hit_3.wav: PCM 16 бит, 44100 Гц
+  ok  hit_3.wav: моно или стерео
+  ok  hit_3.wav: длительность 0.24 с
+  ok  hit_3.wav: не тишина (peak 0.860, rms 0.2059)
+  ok  hit_3.wav: ненулевые сэмплы присутствуют
+  WAV hit_3.wav: 0.24 с, ch=1, 44100 Гц, 16 бит, peak=0.860, rms=0.2059, ненулевых=10561
+  ok  WAV существует: wolf_growl_1.wav
+  ok  wolf_growl_1.wav: корректный PCM WAV ()
+  ok  wolf_growl_1.wav: PCM 16 бит, 44100 Гц
+  ok  wolf_growl_1.wav: моно или стерео
+  ok  wolf_growl_1.wav: длительность 0.78 с
+  ok  wolf_growl_1.wav: не тишина (peak 0.640, rms 0.1479)
+  ok  wolf_growl_1.wav: ненулевые сэмплы присутствуют
+  WAV wolf_growl_1.wav: 0.78 с, ch=1, 44100 Гц, 16 бит, peak=0.640, rms=0.1479, ненулевых=32599
+  ok  WAV существует: wolf_growl_2.wav
+  ok  wolf_growl_2.wav: корректный PCM WAV ()
+  ok  wolf_growl_2.wav: PCM 16 бит, 44100 Гц
+  ok  wolf_growl_2.wav: моно или стерео
+  ok  wolf_growl_2.wav: длительность 0.92 с
+  ok  wolf_growl_2.wav: не тишина (peak 0.640, rms 0.1433)
+  ok  wolf_growl_2.wav: ненулевые сэмплы присутствуют
+  WAV wolf_growl_2.wav: 0.92 с, ch=1, 44100 Гц, 16 бит, peak=0.640, rms=0.1433, ненулевых=38512
+  ok  WAV существует: wolf_hurt_1.wav
+  ok  wolf_hurt_1.wav: корректный PCM WAV ()
+  ok  wolf_hurt_1.wav: PCM 16 бит, 44100 Гц
+  ok  wolf_hurt_1.wav: моно или стерео
+  ok  wolf_hurt_1.wav: длительность 0.42 с
+  ok  wolf_hurt_1.wav: не тишина (peak 0.560, rms 0.1248)
+  ok  wolf_hurt_1.wav: ненулевые сэмплы присутствуют
+  WAV wolf_hurt_1.wav: 0.42 с, ch=1, 44100 Гц, 16 бит, peak=0.560, rms=0.1248, ненулевых=18212
+  ok  WAV существует: wolf_hurt_2.wav
+  ok  wolf_hurt_2.wav: корректный PCM WAV ()
+  ok  wolf_hurt_2.wav: PCM 16 бит, 44100 Гц
+  ok  wolf_hurt_2.wav: моно или стерео
+  ok  wolf_hurt_2.wav: длительность 0.48 с
+  ok  wolf_hurt_2.wav: не тишина (peak 0.560, rms 0.1171)
+  ok  wolf_hurt_2.wav: ненулевые сэмплы присутствуют
+  WAV wolf_hurt_2.wav: 0.48 с, ch=1, 44100 Гц, 16 бит, peak=0.560, rms=0.1171, ненулевых=20726
+  ok  WAV существует: wolf_death_1.wav
+  ok  wolf_death_1.wav: корректный PCM WAV ()
+  ok  wolf_death_1.wav: PCM 16 бит, 44100 Гц
+  ok  wolf_death_1.wav: моно или стерео
+  ok  wolf_death_1.wav: длительность 1.30 с
+  ok  wolf_death_1.wav: не тишина (peak 0.550, rms 0.2520)
+  ok  wolf_death_1.wav: ненулевые сэмплы присутствуют
+  WAV wolf_death_1.wav: 1.30 с, ch=1, 44100 Гц, 16 бит, peak=0.550, rms=0.2520, ненулевых=57163
+  ok  WAV существует: player_hurt_1.wav
+  ok  player_hurt_1.wav: корректный PCM WAV ()
+  ok  player_hurt_1.wav: PCM 16 бит, 44100 Гц
+  ok  player_hurt_1.wav: моно или стерео
+  ok  player_hurt_1.wav: длительность 0.25 с
+  ok  player_hurt_1.wav: не тишина (peak 0.580, rms 0.1557)
+  ok  player_hurt_1.wav: ненулевые сэмплы присутствуют
+  WAV player_hurt_1.wav: 0.25 с, ch=1, 44100 Гц, 16 бит, peak=0.580, rms=0.1557, ненулевых=10910
+  ok  WAV существует: player_hurt_2.wav
+  ok  player_hurt_2.wav: корректный PCM WAV ()
+  ok  player_hurt_2.wav: PCM 16 бит, 44100 Гц
+  ok  player_hurt_2.wav: моно или стерео
+  ok  player_hurt_2.wav: длительность 0.30 с
+  ok  player_hurt_2.wav: не тишина (peak 0.580, rms 0.1439)
+  ok  player_hurt_2.wav: ненулевые сэмплы присутствуют
+  WAV player_hurt_2.wav: 0.30 с, ch=1, 44100 Гц, 16 бит, peak=0.580, rms=0.1439, ненулевых=13072
+  ok  WAV существует: victory_1.wav
+  ok  victory_1.wav: корректный PCM WAV ()
+  ok  victory_1.wav: PCM 16 бит, 44100 Гц
+  ok  victory_1.wav: моно или стерео
+  ok  victory_1.wav: длительность 1.90 с
+  ok  victory_1.wav: не тишина (peak 0.580, rms 0.1195)
+  ok  victory_1.wav: ненулевые сэмплы присутствуют
+  WAV victory_1.wav: 1.90 с, ch=1, 44100 Гц, 16 бит, peak=0.580, rms=0.1195, ненулевых=83646
+  ok  WAV существует: defeat_1.wav
+  ok  defeat_1.wav: корректный PCM WAV ()
+  ok  defeat_1.wav: PCM 16 бит, 44100 Гц
+  ok  defeat_1.wav: моно или стерео
+  ok  defeat_1.wav: длительность 1.55 с
+  ok  defeat_1.wav: не тишина (peak 0.520, rms 0.1563)
+  ok  defeat_1.wav: ненулевые сэмплы присутствуют
+  WAV defeat_1.wav: 1.55 с, ch=1, 44100 Гц, 16 бит, peak=0.520, rms=0.1563, ненулевых=68290
+  ok  WAV существует: ui_click_1.wav
+  ok  ui_click_1.wav: корректный PCM WAV ()
+  ok  ui_click_1.wav: PCM 16 бит, 44100 Гц
+  ok  ui_click_1.wav: моно или стерео
+  ok  ui_click_1.wav: длительность 0.06 с
+  ok  ui_click_1.wav: не тишина (peak 0.340, rms 0.0638)
+  ok  ui_click_1.wav: ненулевые сэмплы присутствуют
+  WAV ui_click_1.wav: 0.06 с, ch=1, 44100 Гц, 16 бит, peak=0.340, rms=0.0638, ненулевых=2563
+  ok  WAV существует: ui_confirm_1.wav
+  ok  ui_confirm_1.wav: корректный PCM WAV ()
+  ok  ui_confirm_1.wav: PCM 16 бит, 44100 Гц
+  ok  ui_confirm_1.wav: моно или стерео
+  ok  ui_confirm_1.wav: длительность 0.42 с
+  ok  ui_confirm_1.wav: не тишина (peak 0.400, rms 0.1107)
+  ok  ui_confirm_1.wav: ненулевые сэмплы присутствуют
+  WAV ui_confirm_1.wav: 0.42 с, ch=1, 44100 Гц, 16 бит, peak=0.400, rms=0.1107, ненулевых=18453
+  ok  WAV существует: ui_deny_1.wav
+  ok  ui_deny_1.wav: корректный PCM WAV ()
+  ok  ui_deny_1.wav: PCM 16 бит, 44100 Гц
+  ok  ui_deny_1.wav: моно или стерео
+  ok  ui_deny_1.wav: длительность 0.24 с
+  ok  ui_deny_1.wav: не тишина (peak 0.400, rms 0.1169)
+  ok  ui_deny_1.wav: ненулевые сэмплы присутствуют
+  WAV ui_deny_1.wav: 0.24 с, ch=1, 44100 Гц, 16 бит, peak=0.400, rms=0.1169, ненулевых=9239
+  ok  проверено WAV-файлов: 20 (ожидается ? 20)
+  ok  main.tscn загружается
+  ok  AudioDirector создан после инициализации игры
+--- шины ---
+  ok  шина существует: Master
+  ok  шина существует: Music
+  ok  шина существует: SFX
+  ok  шина существует: Ambience
+  ok  шина существует: UI
+  ok  Music > Master
+  ok  SFX > Master
+  ok  Ambience > Master
+  ok  UI > Master
+--- маршрутизация плееров ---
+  ok  в сцене есть AudioStreamPlayer
+  ok  каждый плеер направлен в Music/SFX/Ambience/UI
+  ok  ни один плеер не остался на Master
+  ok  у петель Music и Ambience загружен поток
+  ok  один Music-плеер
+  ok  один Ambience-плеер
+  ok  SFX-пул = MAX_SFX_ONESHOTS (6)
+  ok  UI-пул = MAX_UI_ONESHOTS (2)
+  ok  петли music и wind загружены
+  ok  музыка зациклена (LOOP_FORWARD)
+  ok  ветер зациклен (LOOP_FORWARD)
+  ok  music_player на шине Music
+  ok  ambience_player на шине Ambience
+  ok  базовая громкость петель 0 дБ (управляет шина)
+--- кривая ползунков 0 > mute, 0.5 > 0.25, 1 > 1 ---
+  ok  шина для ползунка есть: Master
+  ok  исходный ползунок Master > 0
+  ok  Master: 0 > mute
+  ok  Master: 0 > ?80 дБ (линейный ноль при mute)
+  ok  Master: 0.5 > не mute
+  ok  Master: 0.5 > 0.25 (получено 0.2500)
+  ok  Master: 0.5 > linear_to_db(0.25)
+  ok  Master: get_bus_gain(0.5) = 0.25
+  ok  Master: 1.0 > 1.0 (получено 1.0000)
+  ok  Master: 1.0 > 0 дБ
+  ok  Master: громкость восстановлена (1.0000)
+  ok  шина для ползунка есть: Music
+  ok  исходный ползунок Music > 0
+  ok  Music: 0 > mute
+  ok  Music: 0 > ?80 дБ (линейный ноль при mute)
+  ok  Music: 0.5 > не mute
+  ok  Music: 0.5 > 0.25 (получено 0.2500)
+  ok  Music: 0.5 > linear_to_db(0.25)
+  ok  Music: get_bus_gain(0.5) = 0.25
+  ok  Music: 1.0 > 1.0 (получено 1.0000)
+  ok  Music: 1.0 > 0 дБ
+  ok  Music: громкость восстановлена (0.6400)
+  ok  шина для ползунка есть: SFX
+  ok  исходный ползунок SFX > 0
+  ok  SFX: 0 > mute
+  ok  SFX: 0 > ?80 дБ (линейный ноль при mute)
+  ok  SFX: 0.5 > не mute
+  ok  SFX: 0.5 > 0.25 (получено 0.2500)
+  ok  SFX: 0.5 > linear_to_db(0.25)
+  ok  SFX: get_bus_gain(0.5) = 0.25
+  ok  SFX: 1.0 > 1.0 (получено 1.0000)
+  ok  SFX: 1.0 > 0 дБ
+  ok  SFX: громкость восстановлена (1.0000)
+  ok  шина для ползунка есть: Ambience
+  ok  исходный ползунок Ambience > 0
+  ok  Ambience: 0 > mute
+  ok  Ambience: 0 > ?80 дБ (линейный ноль при mute)
+  ok  Ambience: 0.5 > не mute
+  ok  Ambience: 0.5 > 0.25 (получено 0.2500)
+  ok  Ambience: 0.5 > linear_to_db(0.25)
+  ok  Ambience: get_bus_gain(0.5) = 0.25
+  ok  Ambience: 1.0 > 1.0 (получено 1.0000)
+  ok  Ambience: 1.0 > 0 дБ
+  ok  Ambience: громкость восстановлена (0.7225)
+  ok  шина для ползунка есть: UI
+  ok  исходный ползунок UI > 0
+  ok  UI: 0 > mute
+  ok  UI: 0 > ?80 дБ (линейный ноль при mute)
+  ok  UI: 0.5 > не mute
+  ok  UI: 0.5 > 0.25 (получено 0.2500)
+  ok  UI: 0.5 > linear_to_db(0.25)
+  ok  UI: get_bus_gain(0.5) = 0.25
+  ok  UI: 1.0 > 1.0 (получено 1.0000)
+  ok  UI: 1.0 > 0 дБ
+  ok  UI: громкость восстановлена (0.8100)
+--- ползунок HUD связан с шиной ---
+  ok  HUD: ползунок Music существует
+  ok  HUD: ползунок Music в диапазоне 0..1 с шагом 0.01
+  ok  HUD-ползунок Music=0.5 > шина 0.25 (0.2500)
+  ok  HUD-ползунок Music возвращён, шина восстановлена
+  ok  HUD: есть ползунок Master
+  ok  HUD: есть ползунок Music
+  ok  HUD: есть ползунок SFX
+  ok  HUD: есть ползунок Ambience
+  ok  HUD: есть ползунок UI
+--- пулы, варианты, лимит one-shot ---
+  ok  событие swing: загружено вариантов 3
+  ok  событие hit: загружено вариантов 3
+  ok  событие wolf_growl: загружено вариантов 2
+  ok  событие wolf_hurt: загружено вариантов 2
+  ok  событие wolf_death: загружено вариантов 1
+  ok  событие player_hurt: загружено вариантов 2
+  ok  событие victory: загружено вариантов 1
+  ok  событие defeat: загружено вариантов 1
+  ok  событие ui_click: загружено вариантов 1
+  ok  событие ui_confirm: загружено вариантов 1
+  ok  событие ui_deny: загружено вариантов 1
+  ok  у удара ? 3 вариации
+  ok  у попадания ? 2 вариации
+  ok  play_cue('swing') возвращает true
+  ok  удар поставлен в AudioStreamPlayer
+  ok  pitch удара в пределах небольшого разброса
+  ok  volume_db удара — только небольшой разброс (±1.5 дБ)
+  ok  удар играет на шине SFX
+  ok  одновременных SFX one-shot не больше 6
+  ok  SFX-пул физически ограничен размером пула
+  ok  play_cue('ui_click') ставит UI-звук
+  ok  UI-звук играет на шине UI
+  ok  UI-звук без случайного разброса
+  ok  неизвестное событие не играет
+Проверок: 254, провалов: 0
+TEST_AUDIO ok
+WARNING: 17 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 6 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+
+==== test_slice exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== test_slice: вертикальный срез ===
+  ok  main.tscn загружается
+--- действия ввода (project.godot + runtime-гарантия) ---
+  ok  действие есть: move_forward
+  ok  действие есть: move_back
+  ok  действие есть: move_left
+  ok  действие есть: move_right
+  ok  действие есть: sprint
+  ok  действие есть: attack
+  ok  действие есть: quick_save
+  ok  действие есть: quick_load
+  ok  действие есть: restart
+  ok  действие есть: toggle_fps
+  ok  действие есть: pause
+  ok  move_forward > W
+  ok  move_back > S
+  ok  move_left > A
+  ok  move_right > D
+  ok  sprint > Shift
+  ok  attack > J и ЛКМ
+  ok  quick_save > F5
+  ok  quick_load > F9
+  ok  restart > R
+  ok  toggle_fps > F3
+  ok  pause > Esc
+--- узлы, чанк, модели, старт ---
+  ok  мир, герой и волк созданы
+  ok  Camera3D активна
+  ok  HUD построен
+  ok  AudioDirector создан
+  ok  используются только временные пути сохранений
+  ok  seed чанка совпадает с game.world_seed
+  ok  height_at детерминирована при повторном вызове
+  ok  тот же seed даёт ту же высоту
+  ok  другой seed меняет рельеф
+  ok  меш рельефа создан
+  ok  сетка рельефа 97?97 вершин
+  ok  вершины, нормали и цвета на месте
+  ok  индексы треугольников корректны
+  ok  нормали рельефа смотрят вверх
+  ok  лицевая сторона треугольников — по часовой стрелке сверху (cross.y=-0.4444)
+  ok  цвета вершин различаются (трава/тропа)
+  ok  небо и туман включены
+  ok  солнце светит и отбрасывает тени
+  ok  костёр освещает поляну
+  ok  ели загружены из pine.glb (source=glb)
+  ok  валуны загружены из rock.glb (source=glb)
+  ok  костёр загружен из campfire.glb (source=glb)
+  ok  елей на чанке: 38
+  ok  валунов на чанке: 16
+  ok  корень ели называется Pine
+  ok  экземпляр ели — сцена pine.glb
+  ok  корень валуна называется Rock
+  ok  экземпляр валуна — сцена rock.glb
+  ok  костёр — узел Campfire
+  ok  костёр — сцена campfire.glb
+  ok  препятствия для движения зарегистрированы
+  ok  модель воина — корень Warrior
+  ok  воин загружен из warrior.glb
+  ok  модель волка — корень Wolf
+  ok  волк загружен из wolf.glb
+  SwordPivot: есть — анимация через SwordPivot/Tween
+  ok  герой стоит на высоте рельефа
+  ok  волк стоит на высоте рельефа
+  ok  герой стартует на тропе
+  ok  герой смотрит на север
+  ok  камера смотрит на север (yaw 0)
+  ok  волк впереди в пределах видимости (13.1 м)
+  ok  волк в поле зрения камеры
+  ok  старт с полным здоровьем
+  ok  старт: новый живой поход
+  ok  HUD показывает здоровье героя и волка
+  ok  HUD: числовое здоровье героя
+  ok  HUD: числовое здоровье волка
+  ok  HUD: подсказка управления на русском
+  ok  HUD: пауза и баннер скрыты на старте
+  ok  HUD: стартовая подсказка-статус есть
+  ok  F3 включает панель FPS
+  ok  панель FPS содержит счётчик: FPS: 1 · кадр: 1000.0 мс · 1280?720 · gl_compatibility
+  ok  повторный F3 скрывает панель FPS
+--- движение через Input.action_press и process-кадры ---
+  ok  WASD: move_forward двигает героя на север через process-кадры
+--- шаг и бег вручную (автопроцесс отключён) ---
+  ok  шаг вперёд двигает на север (0.420 м за 0.1 с)
+  ok  высота героя следует рельефу после шага
+  ok  Shift-бег быстрее шага (0.660 > 0.420)
+--- бой: дуга, окно перезарядки, 3 удара, автосейв ---
+  ok  удар начинается
+  ok  повторный удар в окне перезарядки отклонён
+  ok  дуга: волк за спиной не ранен
+  ok  окно перезарядки завершилось
+  ok  удар 1 начат
+  ok  урон не наносится до активной фазы удара
+  ok  удар 1 наносит урон по формуле (20)
+  ok  один удар — ровно один раз урона
+  ok  удар 2 начат
+  ok  после 2 ударов волк ещё жив
+  ok  удар 3 начат
+  ok  волк погибает за 3 удара
+  ok  счётчик kills = 1 после победы
+  ok  победа зафиксирована
+  ok  автосейв создан в отдельном слоте
+  ok  победа не пишет ручной слот 1
+  ok  автосейв содержит победу и kills=1
+  ok  HUD показывает победу
+  ok  HUD сообщает об автосейве
+--- сохранение и загрузка через игру (временные слоты) ---
+  ok  герой ранен на 7 для проверки сохранения
+  ok  quick_save (F5) записывает слот 1
+  ok  файл слота 1 создан
+  ok  новый поход сбрасывает победу и волка
+  ok  новый поход лечит героя
+  ok  HUD обновил здоровье волка после нового похода
+  ok  баннер победы скрыт после нового похода
+  ok  quick_load (F9) загружает самый свежий валидный слот
+  ok  загрузка вернула победу и kills = 1
+  ok  загрузка вернула HP героя (93)
+  ok  загрузка вернула XZ-позицию героя
+  ok  загрузка вернула состояние волка (dead, hp 0)
+  ok  HUD показывает победу после загрузки
+  ok  статус загрузки называет слот 1: Загружено: слот 1 · волк повержен, R — новый поход
+  ok  загрузка автосейва по пути
+  ok  автосейв: волк мёртв, kills = 1
+--- волк: агрессия, преследование, удар, промах ---
+  ok  волк догнал героя и ударил (500 шагов по 0.05 с, без зависания)
+  ok  удар волка наносит урон по формуле (18)
+  ok  волк прошёл chase > windup
+  ok  после удара волк восстанавливается
+  ok  удар нанесён в ближнем бою (2.06 м)
+  ok  волк начал замах на дистанции удара
+  ok  удар не проходит по ушедшей цели (дистанция проверяется в момент удара)
+  ok  после промаха волк переходит в recover
+--- гибель героя и новый поход ---
+  ok  после 5 ударов волка герой ещё жив (HP 10)
+  ok  после 5 ударов игра ещё идёт
+  ok  шестой удар волка убивает героя
+  ok  смерть героя — game over без победы
+  ok  HUD показывает «Вы пали»
+  ok  погибшему герою сохранить нельзя
+  ok  неудачное сохранение не создало и не удалило слот
+  ok  новый поход после гибели возрождает героя и волка
+  ok  баннер скрыт после нового похода
+--- пауза, кнопки, Esc, возврат управления ---
+  ok  пауза включает tree.paused
+  ok  меню паузы открыто
+  ok  в паузе есть кнопки Продолжить/Сохранить/Загрузить
+  ok  на паузе герой не двигается
+  ok  кнопка «Сохранить» пишет слот и не снимает паузу
+  ok  кнопка «Продолжить» снимает паузу
+  ok  меню паузы закрыто
+  ok  после закрытия паузы управление не заблокировано (движение возобновилось)
+  ok  Esc (действие pause) открывает паузу
+  ok  повторный Esc снимает паузу
+  ok  осиротевших узлов не больше базового уровня (0 > 0)
+Проверок: 143, провалов: 0
+TEST_SLICE ok
+WARNING: 11 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 3 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+
+==== test_benchmark exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== test_benchmark: метрики и аргументы ===
+  ok  frames = 10
+  ok  1% — один самый медленный кадр
+  ok  1% low = 10 FPS для кадра 100 мс
+  ok  avg FPS = 1000 / сумма мс
+  ok  max_frame_ms = 100
+  ok  p95 по ближайшему рангу для 10 кадров = 100 мс
+  ok  1% low ниже среднего при медленном кадре
+  ok  для 200 кадров 1% = 2 кадра
+  ok  1% low = 1000·n/? самых медленных мс
+  ok  p95 для двух выбросов из 200 = 10 мс
+  ok  p99 для двух выбросов из 200 = 10 мс
+  ok  1% low ниже avg и для двух медленных кадров
+  ok  p99 для одного выброса из 99 = 50 мс (ранг 99)
+  ok  ровные 10 мс > avg и 1% low = 100 FPS
+  ok  медиана = 10 мс
+  ok  пустой набор не делит на ноль
+  ok  parse_args: --benchmark
+  ok  parse_args: секунды
+  ok  parse_args: output
+  ok  parse_args: screenshot по умолчанию рядом с JSON
+  ok  parse_args: валидные аргументы без ошибок
+  ok  parse_args: секунды вне диапазона — ошибка
+  ok  parse_args: без output — ошибка
+Проверок: 23, провалов: 0
+TEST_BENCHMARK ok
+
+==== test_quality exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+
+=== test_quality: профили качества ===
+--- профили ---
+  ok  порядок профилей low/medium/high
+  ok  по умолчанию medium
+  ok  атлас теней остаётся 16-битным, как project setting
+  ok  профиль существует: low
+  ok  low: все обязательные поля
+  ok  low: числовые параметры конечны и положительны
+  ok  low: допустимый MSAA
+  ok  low: 2 или 4 каскада теней
+  ok  low: есть название и пояснение
+  ok  профиль существует: medium
+  ok  medium: все обязательные поля
+  ok  medium: числовые параметры конечны и положительны
+  ok  medium: допустимый MSAA
+  ok  medium: 2 или 4 каскада теней
+  ok  medium: есть название и пояснение
+  ok  профиль существует: high
+  ok  high: все обязательные поля
+  ok  high: числовые параметры конечны и положительны
+  ok  high: допустимый MSAA
+  ok  high: 2 или 4 каскада теней
+  ok  high: есть название и пояснение
+  ok  medium — исходный рендер 1.0? без MSAA
+  ok  medium — исходные тени 2048/2/58
+  ok  medium — исходные туман/дальность
+  ok  low облегчает 3D/тени
+  ok  high — 4096/4 каскада/MSAA 2?
+  ok  high увеличивает дальность тени и камеры
+  ok  атлас теней растёт low>medium>high
+  ok  неизвестный профиль нормализуется в medium
+  ok  get_preset возвращает копию, PRESETS не мутирует
+--- CLI и settings.cfg ---
+  ok  без --quality — пусто
+  ok  --quality=high разобран
+  ok  --quality low разобран
+WARNING: Quality: неизвестный профиль 'nonsense' — используется medium
+   at: push_warning (core/variant/variant_utility.cpp:1034)
+   GDScript backtrace (most recent call first):
+       [0] parse_cli_quality (res://scripts/quality.gd:95)
+       [1] _test_cli_and_settings (res://tests/test_quality.gd:95)
+       [2] _run (res://tests/test_quality.gd:121)
+  ok  неизвестный --quality > medium с предупреждением
+  ok  голый --quality без значения игнорируется
+  ok  отсутствующий settings.cfg > medium
+  ok  save_settings(low) успешен
+  ok  settings.cfg round-trip low
+  ok  save_settings(high) успешен
+  ok  settings.cfg round-trip high
+  ok  неизвестный профиль в файле > medium
+  ok  повреждённый settings.cfg > medium, без падения
+  ok  save_settings создаёт вложенный каталог
+  ok  вложенный settings.cfg записан
+--- применение к настоящей сцене и HUD ---
+  ok  main.tscn загружается
+  ok  новый поход без settings.cfg — medium
+  ok  в паузе есть выбор из трёх профилей
+  ok  HUD показывает Среднюю по умолчанию
+  ok  HUD показывает пояснение профиля
+  ok  medium: туман 0.011
+  ok  medium: 2 каскада теней
+  ok  medium: дальность теней 58
+  ok  medium: дальность камеры 180
+  ok  medium: 1.0? без MSAA
+  ok  set_quality(low) принят
+  ok  low: туман 0.013 и тени 42
+  ok  low: дальность камеры 140
+  ok  low: масштаб 3D 0.8? без MSAA
+  ok  low сохранён в отдельный settings.cfg
+  ok  смена качества не создаёт слот сохранения
+  ok  качество не меняет HP/врага/kills
+  ok  set_quality(high) принят
+  ok  high: туман 0.009 и тени 96
+  ok  high: 4 каскада теней
+  ok  high: каскады 0.12/0.62
+  ok  high: дальность камеры 230
+  ok  high: 1.0? и MSAA 2?
+  ok  high сохранён в settings.cfg
+  ok  HUD синхронизирован с high
+  ok  пояснение high описывает 4096 и MSAA
+  ok  неизвестный профиль через set_quality отвергнут
+  ok  после отказа профиль и файл не изменились
+  ok  выбор «Средняя» в OptionButton применяет medium
+  ok  выбор в OptionButton сохранён
+  ok  пауза открывается
+  ok  в паузе можно сменить качество, пауза остаётся
+  ok  после снятия паузы выбран low
+  ok  после перезапуска подхвачен сохранённый профиль low
+  ok  после перезапуска применён масштаб 3D 0.8?
+  ok  после перезапуска применена дальность камеры 140
+  ok  HUD после перезапуска показывает низкий профиль
+Проверок: 81, провалов: 0
+TEST_QUALITY ok
+WARNING: 6 ObjectDB instances were leaked at exit (run with `--verbose` for details).
+   at: cleanup (core/object/object.cpp:2609)
+ERROR: 1 resources still in use at exit (run with --verbose for details).
+   at: clear (core/io/resource.cpp:822)
+
+==== playtest_visual exit=0 ====
+Godot Engine v4.8.stable.official.6b1d9928d - https://godotengine.org
+OpenGL API 3.3.0 NVIDIA 621.47 - Compatibility - Using Device: NVIDIA - NVIDIA GeForce RTX 3080
+
+  ok  воин и волк — GLB (не заглушки)
+  ok  волк виден впереди на старте (11.6 м)
+  SHOT C:/Users/Overlord/Documents/volchiy-brod/godot/.tmp/playtest/01_start.png 1280x720 err=0
+  ok  кадр 01_start.png — PNG 1280?720
+  ok  мышь поворачивает камеру
+  ok  герой подошёл на дистанцию удара: 2.14 м
+  SHOT C:/Users/Overlord/Documents/volchiy-brod/godot/.tmp/playtest/02_combat.png 1280x720 err=0
+  ok  кадр 02_combat.png — PNG 1280?720
+  ok  первый удар дошёл до волка
+  ok  урон первого удара по формуле (60 > 40)
+  SHOT C:/Users/Overlord/Documents/volchiy-brod/godot/.tmp/playtest/03_after_first_hit.png 1280x720 err=0
+  ok  кадр 03_after_first_hit.png — PNG 1280?720
+  ok  очередной удар дошёл (HP до: 40)
+  ok  HP волка после удара = 20
+  ok  очередной удар дошёл (HP до: 20)
+  ok  HP волка после удара = 0
+  ok  победа: волк побеждён, kills=1
+  ok  автосейв победы создан в отдельном слоте
+  SHOT C:/Users/Overlord/Documents/volchiy-brod/godot/.tmp/playtest/04_victory.png 1280x720 err=0
+  ok  кадр 04_victory.png — PNG 1280?720
+  ok  R начинает новый поход
+  ok  F5 сохраняет ручной слот
+  ok  герой сдвинулся после сохранения
+  ok  F9 вернул позицию из свежего ручного слота
+  SHOT C:/Users/Overlord/Documents/volchiy-brod/godot/.tmp/playtest/05_after_load.png 1280x720 err=0
+  ok  кадр 05_after_load.png — PNG 1280?720
+  ok  Esc открывает паузу
+  ok  меню паузы видно
+  SHOT C:/Users/Overlord/Documents/volchiy-brod/godot/.tmp/playtest/06_pause.png 1280x720 err=0
+  ok  кадр 06_pause.png — PNG 1280?720
+  ok  повторный Esc снимает паузу
+PLAYTEST_CHECKS=25
+PLAYTEST_VISUAL ok
