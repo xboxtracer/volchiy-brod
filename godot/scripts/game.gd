@@ -52,8 +52,8 @@ func _enter_tree() -> void:
     _benchmark_config = BenchmarkRunnerScript.parse_args(OS.get_cmdline_user_args())
     var cli_quality: String = Quality.parse_cli_quality(OS.get_cmdline_user_args())
     _quality_id = cli_quality if cli_quality != "" else Quality.load_settings(settings_path)
-    if bool(_benchmark_config.get("benchmark", false)):
-        BenchmarkRunnerScript.apply_display_config(get_window())
+    if _benchmark_active() and _benchmark_config.errors.is_empty():
+        BenchmarkRunnerScript.apply_display_config(get_window(), _benchmark_config.size)
 
 
 func _ready() -> void:

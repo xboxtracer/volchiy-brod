@@ -5,7 +5,7 @@ extends Node
 ##   --benchmark --benchmark-seconds=15
 ##   --benchmark-output=C:\abs\bench.json --benchmark-screenshot=C:\abs\bench.png
 ##
-## Окно 1280×720, Compatibility (из project.godot), vsync выключен, 2 с прогрева,
+## Окно 1280×720 по умолчанию, Compatibility, vsync выключен, 2 с прогрева,
 ## затем сценарий без GUI-ввода: сближение с волком, движение камеры, удары,
 ## после победы/гибели — новый поход. Замеряет frame times, пишет JSON и PNG
 ## через viewport и выходит с кодом 0 только при успехе всех записей.
@@ -44,6 +44,7 @@ static func parse_args(raw: PackedStringArray) -> Dictionary:
     var parsed: Dictionary = {
         "benchmark": false,
         "seconds": DEFAULT_SECONDS,
+        "size": WINDOW_SIZE,
         "output": "",
         "screenshot": "",
         "errors": [],
@@ -53,6 +54,19 @@ static func parse_args(raw: PackedStringArray) -> Dictionary:
         var arg: String = raw[i]
         if arg == "--benchmark":
             parsed["benchmark"] = true
+        elif arg.get_slice("=", 0) in ["--benchmark-width", "--benchmark-height"]:
+            var option := arg.get_slice("=", 0)
+            var text := _value_after_equals(arg)
+            if arg == option and i + 1 < raw.size() and not raw[i + 1].begins_with("--"):
+                i += 1
+                text = raw[i]
+            var axis := 0 if option == "--benchmark-width" else 1
+            var minimum := 320 if axis == 0 else 180
+            var maximum := 7680 if axis == 0 else 4320
+            if text.length() > 4 or not text.is_valid_int() or text.to_int() < minimum or text.to_int() > maximum:
+                parsed.errors.append("%s: нужно целое число от %d до %d" % [option, minimum, maximum])
+            else:
+                parsed.size[axis] = text.to_int()
         elif arg.begins_with("--benchmark-seconds="):
             parsed["seconds"] = _parse_seconds(_value_after_equals(arg), parsed)
         elif arg == "--benchmark-seconds" and i + 1 < raw.size():
@@ -100,11 +114,16 @@ static func _parse_seconds(text: String, parsed: Dictionary) -> float:
     return value
 
 
-## Окно 1280×720, vsync выключен. Метод рендера задан project.godot (gl_compatibility).
-static func apply_display_config(window: Window) -> void:
+static func apply_display_config(window: Window, requested: Vector2i) -> void:
     Engine.max_fps = 0
     window.mode = Window.MODE_WINDOWED
-    window.size = WINDOW_SIZE
+    var screen := DisplayServer.screen_get_size(window.current_screen)
+    if requested.x >= screen.x or requested.y >= screen.y:
+        window.borderless = true
+    # canvas_items иначе оставляет логический viewport 1280×720.
+    window.content_scale_size = requested
+    window.size = requested
+    window.position = DisplayServer.screen_get_position(window.current_screen) + (screen - requested) / 2
     DisplayServer.window_set_vsync_mode(DisplayServer.VSYNC_DISABLED)
 
 
@@ -128,9 +147,7 @@ func _begin() -> void:
     if not _errors.is_empty():
         _fail_early()
         return
-    var window: Window = get_window()
-    if window.size != WINDOW_SIZE:
-        window.size = WINDOW_SIZE
+    get_window().size_changed.connect(_on_resize)
     _phase = "warmup"
     _phase_start_usec = Time.get_ticks_usec()
     _last_usec = _phase_start_usec
@@ -140,6 +157,11 @@ func _begin() -> void:
     _scenario_time = 0.0
     _restart_delay = 0.0
     _phase = "warmup"
+
+
+func _on_resize() -> void:
+    if _phase == "measure" and _errors.is_empty():
+        _errors.append("размер окна изменился во время замера")
 
 
 func _measure_seconds() -> float:
@@ -155,6 +177,10 @@ func _process(delta: float) -> void:
         # шейдеров/инициализация). Ждём и время, и минимальное число кадров,
         # чтобы этот всплеск не попал в измеряемый участок.
         if elapsed >= WARMUP_SECONDS and _run_frames >= MIN_WARMUP_FRAMES:
+            if get_window().size != config.size:
+                _errors.append("запрошено %s, размер окна %s" % [config.size, get_window().size])
+                _fail_early()
+                return
             _warmup_frames = _run_frames
             _phase = "measure"
             _phase_start_usec = Time.get_ticks_usec()
@@ -260,12 +286,9 @@ func _finish() -> void:
         errors.append("viewport.get_texture().get_image() вернул null")
     var screenshot_path: String = _native_path(String(config.get("screenshot", "")))
     var screenshot_actual: Vector2i = Vector2i.ZERO
-    var screenshot_resized: bool = false
+    var requested: Vector2i = config.size
     if image != null:
         screenshot_actual = image.get_size()
-        if screenshot_actual != WINDOW_SIZE:
-            image.resize(WINDOW_SIZE.x, WINDOW_SIZE.y, Image.INTERPOLATE_BILINEAR)
-            screenshot_resized = true
         var png_dir_error: String = _ensure_dir_for(screenshot_path)
         if png_dir_error != "":
             errors.append("скриншот: " + png_dir_error)
@@ -282,6 +305,8 @@ func _finish() -> void:
 
     var window_size: Vector2i = window.size
     var visible_size: Vector2 = viewport.get_visible_rect().size
+    if window_size != requested or Vector2i(visible_size) != requested or screenshot_actual != requested:
+        errors.append("запрошено %s, окно %s, viewport %s, PNG %s" % [requested, window_size, visible_size, screenshot_actual])
     var version_info: Dictionary = Engine.get_version_info()
     var renderer_method: String = RenderingServer.get_current_rendering_method()
     var quality_id: String = "medium"
@@ -300,7 +325,7 @@ func _finish() -> void:
         "adapter_name": RenderingServer.get_video_adapter_name(),
         "adapter_vendor": RenderingServer.get_video_adapter_vendor(),
         "window": {"width": window_size.x, "height": window_size.y},
-        "window_requested": {"width": WINDOW_SIZE.x, "height": WINDOW_SIZE.y},
+        "window_requested": {"width": requested.x, "height": requested.y},
         "viewport": {"width": int(visible_size.x), "height": int(visible_size.y)},
         "quality": quality_id,
         "quality_preset": Quality.get_preset(quality_id),
@@ -308,10 +333,10 @@ func _finish() -> void:
         "viewport_msaa_3d": viewport.msaa_3d,
         "screenshot": {
             "path": screenshot_path,
-            "width": WINDOW_SIZE.x,
-            "height": WINDOW_SIZE.y,
+            "width": screenshot_actual.x,
+            "height": screenshot_actual.y,
             "actual_viewport_size": [screenshot_actual.x, screenshot_actual.y],
-            "resized": screenshot_resized,
+            "resized": false,
         },
         "vsync_disabled": true,
         "warmup_seconds": WARMUP_SECONDS,

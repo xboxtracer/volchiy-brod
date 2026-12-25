@@ -75,6 +75,22 @@ func _run() -> void:
     _check(String(parsed["output"]) == "C:/tmp/out.json", "parse_args: output")
     _check(String(parsed["screenshot"]) == "C:/tmp/out.png", "parse_args: screenshot по умолчанию рядом с JSON")
     _check((parsed["errors"] as Array).is_empty(), "parse_args: валидные аргументы без ошибок")
+    _check(parsed.size == Vector2i(1280, 720), "исходный размер")
+    var base := PackedStringArray(["--benchmark", "--benchmark-output=out.json"])
+    for spec in [
+        [["--benchmark-width=1920", "--benchmark-height=1080"], Vector2i(1920, 1080)],
+        [["--benchmark-height", "1440", "--benchmark-width", "2560"], Vector2i(2560, 1440)],
+        [["--benchmark-width=320"], Vector2i(320, 720)],
+        [["--benchmark-height=4320"], Vector2i(1280, 4320)],
+    ]:
+        var sized := BenchmarkRunner.parse_args(base + PackedStringArray(spec[0]))
+        _check(sized.errors.is_empty() and sized.size == spec[1], "размер %s" % spec[1])
+    for invalid in ["width", "height=", "width=0", "height=-1", "height=179", "width=7681", "height=4321", "height=7.2", "width=abc", "width=99999999999999999999999"]:
+        var rejected := BenchmarkRunner.parse_args(base + PackedStringArray(["--benchmark-" + invalid]))
+        _check(rejected.errors.size() == 1, "отказ: " + invalid)
+    var gap := BenchmarkRunner.parse_args(PackedStringArray(["--benchmark-width", "--benchmark-height=1080"]) + base)
+    _check(gap.errors.size() == 1 and gap.size.y == 1080 and gap.benchmark, "пропуск не поглощает следующий ключ")
+    _check(not BenchmarkRunner.parse_args(PackedStringArray(["--benchmark-width=1920"])).benchmark, "размер сам не включает замер")
 
     var bad: Dictionary = BenchmarkRunner.parse_args(PackedStringArray(["--benchmark", "--benchmark-seconds=0"]))
     _check((bad["errors"] as Array).size() >= 1, "parse_args: секунды вне диапазона — ошибка")

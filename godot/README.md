@@ -202,7 +202,7 @@ New-Item -ItemType Directory -Force -Path godot\build\windows | Out-Null
 # результат: godot\build\windows\VolchiyBrod.exe (PCK встроен, x86_64, release, ~101 МиБ)
 ```
 
-Замер (после `--` идут пользовательские аргументы; vsync отключается кодом, окно 1280×720,
+Замер (после `--` идут пользовательские аргументы; vsync отключается кодом, окно по умолчанию 1280×720,
 рендер Compatibility из `project.godot`, 2 с прогрева и минимум 60 кадров, затем автономный
 сценарий: сближение с волком, движение камеры, удары, новый поход после победы/гибели):
 
@@ -213,13 +213,21 @@ $exe = 'C:\Users\Курбатов\new\godot\build\windows\VolchiyBrod.exe'
   --benchmark-screenshot=C:\Users\Курбатов\new\docs\evidence\godot-benchmark.png
 
 # Профиль для 3080-стенда (на HD 620 не включать):
-& $exe -- --benchmark --benchmark-seconds=15 --quality=high `
+& $exe -- --benchmark --benchmark-seconds=30 --quality=high `
+  --benchmark-width=2560 --benchmark-height=1440 `
   --benchmark-output=C:\temp\3080-high.json --benchmark-screenshot=C:\temp\3080-high.png
 ```
 
+`--benchmark-width` (320…7680) и `--benchmark-height` (180…4320) задаются независимо,
+целыми числами через `=` или пробел. Например, `--benchmark-width 1920 --benchmark-height 1080`.
+Без `--benchmark` параметры не действуют. При размере от ширины или высоты экрана окно
+открывается без рамки; на меньшем мониторе часть окна может быть за пределами экрана.
+Изменение размера в ходе измерения или несовпадение окна, viewport и PNG с запросом — ошибка.
+У Low внутренний 3D-масштаб остаётся 0.8× независимо от размера кадра.
+
 Код 0 — JSON и PNG записаны; иначе 1 и `BENCHMARK_FAIL ...` в stderr. Скриншот берётся из
 `get_viewport().get_texture().get_image()` после `RenderingServer.frame_post_draw` и
-сохраняется 1280×720. JSON содержит:
+сохраняется без масштабирования. JSON содержит:
 `avg_fps`, `low_1pct_fps` (средний FPS по самым медленным 1% кадров = 1000·n/Σмс),
 `p95_frame_ms`, `p99_frame_ms`, `median_frame_ms`, `max_frame_ms`, `avg_frame_ms`, `frames`,
 `duration_seconds`, `measured_duration_seconds`, `warmup_seconds`, `warmup_frames`,
