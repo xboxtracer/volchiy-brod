@@ -8,6 +8,7 @@ const TestSupport = preload("res://tests/test_support.gd")
 const Balance = preload("res://scripts/balance.gd")
 const SaveSystem = preload("res://scripts/save_system.gd")
 const WorldChunkScript = preload("res://scripts/world_chunk.gd")
+const CharacterAnim = preload("res://scripts/character_anim.gd")
 
 const SLOT_FILE: String = "slice_slot.json"
 const AUTO_FILE: String = "slice_auto.json"
@@ -79,6 +80,7 @@ func _run() -> void:
     await process_frame
 
     _test_manual_movement()
+    _check_skeletal_animation()
     _test_combat()
     await _test_save_load()
     _test_wolf_ai()
@@ -217,7 +219,8 @@ func _check_structure() -> void:
     _check(String(player.model_source) == "glb" and player.visual.scene_file_path.ends_with("warrior.glb"), "воин загружен из warrior.glb")
     _check(wolf.visual != null and String(wolf.visual.name) == "Wolf", "модель волка — корень Wolf")
     _check(String(wolf.model_source) == "glb" and wolf.visual.scene_file_path.ends_with("wolf.glb"), "волк загружен из wolf.glb")
-    print("  SwordPivot: " + ("есть — анимация через SwordPivot/Tween" if player.has_sword_pivot else "нет — запасная анимация по корню модели (Tween)"))
+    print("  SwordPivot: " + ("есть — запасная анимация через SwordPivot/Tween" if player.has_sword_pivot else "нет"))
+    print("  Скелетная анимация: " + ("воин и волк — из GLB" if player.anim.attached and wolf.anim.attached else "НЕТ — запасные силуэты или старые GLB"))
 
     _check(absf(player.global_position.y - world.height_at(player.global_position.x, player.global_position.z)) < 0.001, "герой стоит на высоте рельефа")
     _check(absf(wolf.global_position.y - world.height_at(wolf.global_position.x, wolf.global_position.z)) < 0.001, "волк стоит на высоте рельефа")
@@ -268,6 +271,135 @@ func _test_movement_frames() -> void:
 # ---------------------------------------------------------------------------
 # Детерминированные проверки при отключённом _process (ручные advance)
 # ---------------------------------------------------------------------------
+
+# ---------------------------------------------------------------------------
+# Скелетная анимация (ручной advance: _process у игры отключён)
+# ---------------------------------------------------------------------------
+
+func _check_skeletal_animation() -> void:
+    print("--- скелетная анимация воина и волка из GLB ---")
+    var player = _game.player
+    var wolf = _game.wolf
+    var world = _game.world
+    _release_all_actions()
+
+    var expected: Array = ["Attack", "Death", "Hurt", "Idle", "Run", "Walk"]
+    _check(player.anim.attached and player.anim.clip_names() == expected,
+        "воин: AnimationPlayer с шестью клипами (%s)" % str(player.anim.clip_names()))
+    _check(wolf.anim.attached and wolf.anim.clip_names() == expected,
+        "волк: AnimationPlayer с шестью клипами (%s)" % str(wolf.anim.clip_names()))
+
+    var player_skeletons: Array = player.visual.find_children("*", "Skeleton3D", true, false)
+    var wolf_skeletons: Array = wolf.visual.find_children("*", "Skeleton3D", true, false)
+    _check(player_skeletons.size() == 1, "воин: в модели один Skeleton3D")
+    _check(wolf_skeletons.size() == 1, "волк: в модели один Skeleton3D")
+    if player_skeletons.is_empty() or wolf_skeletons.is_empty():
+        return
+    var player_skeleton: Skeleton3D = player_skeletons[0]
+    var wolf_skeleton: Skeleton3D = wolf_skeletons[0]
+    _check(player_skeleton.get_bone_count() == 17 and player_skeleton.find_bone("hand.R") >= 0,
+        "воин: 17 костей, есть hand.R")
+    _check(wolf_skeleton.get_bone_count() == 19 and wolf_skeleton.find_bone("tail.tip") >= 0,
+        "волк: 19 костей, есть tail.tip")
+
+    var sword: MeshInstance3D = player.visual.find_child("Sword", true, false) as MeshInstance3D
+    _check(sword != null and sword.skin != null, "меч — скин на костях, а не статичный дочерний узел")
+    _check(player.visual.find_child("SwordPivot", true, false) == null and not player.has_sword_pivot,
+        "воин: прежней статичной SwordPivot в модели больше нет")
+
+    for clip in CharacterAnim.LOOPED:
+        _check(player.anim.loop_mode(clip) == Animation.LOOP_LINEAR, "воин: %s зациклен" % clip)
+    for clip in CharacterAnim.ONE_SHOT:
+        _check(player.anim.loop_mode(clip) == Animation.LOOP_NONE, "воин: %s одноразовый" % clip)
+    _check(absf(player.anim.length(CharacterAnim.ATTACK) - Balance.ATTACK_TOTAL_TIME) < 0.05,
+        "клип удара (%.2f с) совпадает с ATTACK_TOTAL_TIME (%.2f с)" % [
+            player.anim.length(CharacterAnim.ATTACK), Balance.ATTACK_TOTAL_TIME,
+        ])
+    _check(absf(wolf.anim.length(CharacterAnim.ATTACK) - (Balance.WOLF_WINDUP + Balance.WOLF_ATTACK_RECOVER_TIME)) < 0.05,
+        "клип удара волка (%.2f с) совпадает с замахом и восстановлением (%.2f с)" % [
+            wolf.anim.length(CharacterAnim.ATTACK), Balance.WOLF_WINDUP + Balance.WOLF_ATTACK_RECOVER_TIME,
+        ])
+
+    # Кости двигаются по-настоящему: пути треков AnimationPlayer разрешаются.
+    _game.new_campaign()
+    var chest: int = player_skeleton.find_bone("chest")
+    var hips: int = player_skeleton.find_bone("hips")
+    player.advance(0.02)
+    _check(player.anim.current == CharacterAnim.IDLE, "без ввода воин играет Idle (сейчас %s)" % player.anim.current)
+    var idle_pose: Quaternion = player_skeleton.get_bone_pose_rotation(chest)
+    player.anim.player.advance(0.5)
+    _check(player_skeleton.get_bone_pose_rotation(chest) != idle_pose, "клип Idle меняет позу кости chest")
+
+    # Шаг и бег по вводу.
+    Input.action_press("move_forward")
+    player.advance(0.1)
+    _check(player.anim.current == CharacterAnim.WALK, "шаг вперёд играет Walk (сейчас %s)" % player.anim.current)
+    Input.action_press("sprint")
+    player.advance(0.1)
+    _check(player.anim.current == CharacterAnim.RUN, "Shift-бег играет Run (сейчас %s)" % player.anim.current)
+    _release_all_actions()
+    player.advance(0.1)
+    _check(player.anim.current == CharacterAnim.IDLE, "после остановки воин возвращается в Idle")
+
+    # Удар: клип Attack, затем возврат стойки.
+    _game.new_campaign()
+    player.place_at(world.path_x(8.0), 8.0)
+    _check(player.try_attack() and player.anim.current == CharacterAnim.ATTACK, "удар играет клип Attack")
+    player.advance(Balance.ATTACK_TOTAL_TIME + 0.05)
+    _check(player.anim.current == CharacterAnim.IDLE and not player.attack_active, "после удара воин возвращается в Idle")
+
+    # Урон: клип Hurt, затем возврат стойки.
+    _game.new_campaign()
+    player.take_damage(5)
+    _check(player.anim.current == CharacterAnim.HURT, "полученный урон играет клип Hurt")
+    player.advance(0.5)
+    _check(player.anim.current == CharacterAnim.IDLE, "после отдачи воин возвращается в Idle")
+
+    # Смерть: клип Death доигрывает и держит последнюю позу.
+    _game.new_campaign()
+    player.take_damage(Balance.WARRIOR_MAX_HP + 10)
+    _check(player.dead and player.anim.current == CharacterAnim.DEATH, "смерть воина играет клип Death")
+    player.anim.player.advance(2.0)
+    _check(player_skeleton.get_bone_pose_rotation(hips) != Quaternion.IDENTITY,
+        "клип Death держит упавшего воина, а не возвращает стойку")
+    player.advance(0.05)
+    _check(player.anim.current == CharacterAnim.DEATH, "после смерти клип Death не перезапускается и не сбрасывается")
+
+    # Волк: покой → преследование (Run) → замах (Attack) → восстановление → смерть.
+    _game.new_campaign()
+    var px: float = world.path_x(8.0)
+    player.place_at(px, 8.0)
+    wolf.place_at(px, 14.0)
+    wolf.advance(0.02)
+    _check(wolf.state == "chase", "волк замечает героя (state=%s)" % wolf.state)
+    wolf.advance(0.2)
+    _check(wolf.anim.current == CharacterAnim.RUN, "бегущий волк играет Run (сейчас %s)" % wolf.anim.current)
+
+    wolf.place_at(px, 9.0)
+    player.place_at(px, 8.0)
+    wolf.advance(0.02)
+    _check(wolf.state == "windup" and wolf.anim.current == CharacterAnim.ATTACK,
+        "в замахе волк играет Attack (state=%s)" % wolf.state)
+    wolf.advance(Balance.WOLF_WINDUP + 0.02)
+    _check(wolf.state == "recover" and wolf.anim.current == CharacterAnim.ATTACK, "клип Attack держится всё восстановление")
+    wolf.advance(Balance.WOLF_ATTACK_RECOVER_TIME + 0.02)
+    _check(wolf.state == "chase", "после восстановления волк снова преследует")
+
+    var wolf_hips: int = wolf_skeleton.find_bone("hips")
+    wolf.take_damage(Balance.WOLF_MAX_HP + 10)
+    _check(wolf.dead and wolf.anim.current == CharacterAnim.DEATH, "смерть волка играет клип Death")
+    wolf.anim.player.advance(2.0)
+    _check(wolf_skeleton.get_bone_pose_rotation(wolf_hips) != Quaternion.IDENTITY,
+        "клип Death держит завалившегося волка")
+
+    # Загруженное состояние «мёртв» ставится сразу в конец клипа Death.
+    wolf.reset_state(px, 12.0, 0, false)
+    _check(bool(wolf.dead) and wolf.anim.current == CharacterAnim.DEATH,
+        "загруженный мёртвый волк сразу в клипе Death")
+    _check(wolf_skeleton.get_bone_pose_rotation(wolf_hips) != Quaternion.IDENTITY,
+        "поза конца клипа Death выставлена мгновенно")
+    _game.new_campaign()
+
 
 func _test_manual_movement() -> void:
     print("--- шаг и бег вручную (автопроцесс отключён) ---")
