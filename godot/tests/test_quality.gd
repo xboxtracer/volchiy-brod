@@ -1,13 +1,15 @@
 extends SceneTree
-## Настройки видео: профили качества, а также режим отображения (полный экран и
-## разрешение). Проверяются данные, CLI, общий settings.cfg, применение к сцене
-## и HUD.
+## Настройки: профили качества, режим отображения (полный экран и разрешение) и
+## игровые опции (автосохранение, выход). Проверяются данные, CLI, общий
+## settings.cfg, применение к сцене и HUD.
 ## Запуск: godot --headless --path godot --script res://tests/test_quality.gd
 ## Пользовательские слоты и настройки не читаются и не изменяются.
 
 const TestSupport = preload("res://tests/test_support.gd")
 const Quality = preload("res://scripts/quality.gd")
 const Display = preload("res://scripts/display.gd")
+const GameOptions = preload("res://scripts/game_options.gd")
+const SaveSystem = preload("res://scripts/save_system.gd")
 
 const REQUIRED: Array = [
     "title", "note", "render_scale", "msaa", "shadow_atlas", "shadow_splits",
@@ -177,6 +179,37 @@ func _test_display_data() -> void:
     DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
 
 
+func _test_game_options_data() -> void:
+    print("--- игровые опции: автосохранение и общий файл ---")
+    _check(GameOptions.DEFAULT_AUTOSAVE == true, "по умолчанию автосохранение включено")
+
+    var path: String = TestSupport.TEST_DIR.path_join("options_settings.cfg")
+    _check(GameOptions.load_settings(path)["autosave"] == true, "отсутствующий файл → автосохранение включено")
+    _check(GameOptions.save_settings(path, false), "save_settings(false) успешен")
+    _check(GameOptions.load_settings(path)["autosave"] == false, "round-trip выключенного автосохранения")
+    _check(GameOptions.save_settings(path, true), "save_settings(true) успешен")
+    _check(GameOptions.load_settings(path)["autosave"] == true, "round-trip включённого автосохранения")
+
+    # Общий settings.cfg: настройки не затирают друг друга.
+    _check(Quality.save_settings(path, "high"), "quality.save_settings в тот же файл")
+    _check(Display.save_settings(path, true, Vector2i(2560, 1440)), "display.save_settings в тот же файл")
+    _check(GameOptions.load_settings(path)["autosave"] == true, "автосохранение не стёрто качеством и отображением")
+    _check(GameOptions.save_settings(path, false), "game_options.save_settings поверх остальных")
+    _check(Quality.load_settings(path) == "high", "профиль качества сохранился")
+    var display_after: Dictionary = Display.load_settings(path)
+    _check(display_after["fullscreen"] == true and display_after["resolution"] == Vector2i(2560, 1440), "режим и разрешение сохранились")
+
+    TestSupport.write_text(path, "[game]\nautosave=\"да\"\n")
+    _check(GameOptions.load_settings(path)["autosave"] == true, "не-boolean значение → автосохранение включено")
+    TestSupport.write_text(path, "[audio]\nmaster=0.5\n")
+    _check(GameOptions.save_settings(path, false), "запись в файл с чужой секцией")
+    var cfg: ConfigFile = ConfigFile.new()
+    _check(cfg.load(path) == OK and is_equal_approx(float(cfg.get_value("audio", "master", 0.0)), 0.5), "чужая секция audio не потеряна")
+    TestSupport.write_text(path, "это не INI {{{")
+    _check(GameOptions.load_settings(path)["autosave"] == true, "повреждённый файл → автосохранение включено, без падения")
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(path))
+
+
 func _run() -> void:
     TestSupport.clean_test_dir()
     TestSupport.ensure_test_dir()
@@ -184,6 +217,7 @@ func _run() -> void:
     _test_presets()
     _test_cli_and_settings()
     _test_display_data()
+    _test_game_options_data()
 
     print("--- применение к настоящей сцене и HUD ---")
     var packed: PackedScene = load("res://scenes/main.tscn")
@@ -335,6 +369,45 @@ func _run() -> void:
     _check(_game.is_fullscreen(), "галочка полного экрана включает режим")
     hud.fullscreen_check.toggled.emit(false)
     _check(not _game.is_fullscreen(), "снятие галочки возвращает оконный режим")
+
+    print("--- автосохранение и выход из игры в сцене и меню ---")
+    _check(_game.is_autosave_enabled(), "по умолчанию автосохранение включено")
+    _check(hud.autosave_check != null and hud.quit_button != null, "в паузе есть галочка автосохранения и кнопка выхода")
+    _check(hud.quit_button.pressed.get_connections().size() > 0, "кнопка выхода подключена к обработчику")
+    _check(hud.autosave_check.button_pressed == true, "галочка отражает включённое автосохранение")
+    _check(hud.autosave_note_label != null and hud.autosave_note_label.text.length() > 10, "есть пояснение автосохранения")
+
+    var autosave_file: String = _game.autosave_path
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(autosave_file))
+    _game.player.hp = 42
+    _game.prepare_quit()
+    _check(FileAccess.file_exists(autosave_file), "выход при включённом автосохранении пишет отдельный слот")
+    var auto_snapshot: Dictionary = SaveSystem.load_file(autosave_file)
+    _check(auto_snapshot["ok"] and int(auto_snapshot["data"]["player"]["hp"]) == 42, "автосейв выхода содержит текущее состояние")
+    _check(not FileAccess.file_exists(_game.save_path), "автосейв выхода не трогает ручной слот")
+
+    # Выключение через меню — тот же путь, что у игрока.
+    hud.autosave_check.set_pressed_no_signal(false)
+    hud.autosave_check.toggled.emit(false)
+    _check(not _game.is_autosave_enabled(), "галочка выключает автосохранение")
+    _check(GameOptions.load_settings(_game.settings_path)["autosave"] == false, "выключение сохранено в settings.cfg")
+    _check(Quality.load_settings(_game.settings_path) == _game.get_quality_id() and Display.load_settings(_game.settings_path)["resolution"] == Vector2i(1920, 1080), "автосохранение не стёрло качество и разрешение")
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(autosave_file))
+    _game.player.hp = 7
+    _game.prepare_quit()
+    _check(not FileAccess.file_exists(autosave_file), "при выключенном автосохранении выход слот не пишет")
+
+    hud.autosave_check.set_pressed_no_signal(true)
+    hud.autosave_check.toggled.emit(true)
+    _check(_game.is_autosave_enabled() and GameOptions.load_settings(_game.settings_path)["autosave"] == true, "галочка включает автосохранение обратно")
+
+    # После победы автосейв уже записан — выход не пишет повторно.
+    _game.player.hp = 30
+    _game.wolf.take_damage(999)
+    _check(FileAccess.file_exists(autosave_file) and _game.hud.banner_subtitle.text.contains("Автосейв"), "победа при включённом автосохранении пишет автосейв")
+    DirAccess.remove_absolute(ProjectSettings.globalize_path(autosave_file))
+    _game.prepare_quit()
+    _check(not FileAccess.file_exists(autosave_file), "после победы выход не пишет автосейв повторно")
 
     _game.queue_free()
     _game = null
