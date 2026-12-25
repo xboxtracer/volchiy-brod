@@ -1,0 +1,464 @@
+extends Node3D
+## Главная сцена вертикального среза «Волчий брод — Северный тракт».
+## Связывает чанк, героя, волка, камеру, HUD, звук, сохранения и benchmark.
+##
+## Управление: WASD — движение относительно камеры, Shift — бег, мышь — обзор,
+## колесо — дистанция, ЛКМ/J — один удар, F5 — сохранить, F9 — загрузить самый
+## свежий валидный слот, R — новый поход после победы/гибели, F3 — FPS,
+## Esc — пауза/настройки/освобождение мыши, клик по сцене — вернуть захват.
+## XP, уровни, лут, экипировка и квесты в срез не входят.
+
+const Balance = preload("res://scripts/balance.gd")
+const WorldChunkScript = preload("res://scripts/world_chunk.gd")
+const PlayerScript = preload("res://scripts/player.gd")
+const WolfScript = preload("res://scripts/wolf.gd")
+const CameraRigScript = preload("res://scripts/camera_rig.gd")
+const AudioDirectorScript = preload("res://scripts/audio_director.gd")
+const HudScript = preload("res://scripts/hud.gd")
+const SaveSystem = preload("res://scripts/save_system.gd")
+const BenchmarkRunnerScript = preload("res://scripts/benchmark_runner.gd")
+const InputActions = preload("res://scripts/input_actions.gd")
+const WC = preload("res://scripts/world_constants.gd")
+
+const DEFAULT_SEED: int = 1337
+
+## Пути слотов настраиваются (например, тестами через user://test_saves/...).
+@export var save_path: String = "user://saves/slot_1.json"
+@export var autosave_path: String = "user://saves/autosave.json"
+@export var world_seed: int = DEFAULT_SEED
+
+var world: Node3D = null
+var player: Node3D = null
+var wolf: Node3D = null
+var camera_rig: Node3D = null
+var audio_director: Node = null
+var hud: CanvasLayer = null
+
+var kills: int = 0
+
+var _paused: bool = false
+var _victory: bool = false
+var _game_over: bool = false
+var _last_saved_at: float = 0.0
+var _benchmark_config: Dictionary = {}
+var _benchmark: Node = null
+
+
+func _enter_tree() -> void:
+    InputActions.ensure()
+    _benchmark_config = BenchmarkRunnerScript.parse_args(OS.get_cmdline_user_args())
+    if bool(_benchmark_config.get("benchmark", false)):
+        BenchmarkRunnerScript.apply_display_config(get_window())
+
+
+func _ready() -> void:
+    _setup_scene()
+    _wire_signals()
+    _start_new_campaign(false)
+    if _benchmark_active():
+        _start_benchmark()
+    else:
+        _capture_mouse()
+        hud.show_status("Северный тракт. Волк ждёт впереди — ЛКМ или J для удара.", 5.0)
+
+
+func _setup_scene() -> void:
+    world = WorldChunkScript.new(world_seed)
+    world.name = "World"
+    add_child(world)
+
+    player = PlayerScript.new()
+    player.name = "Player"
+    player.world = world
+    add_child(player)
+
+    wolf = WolfScript.new()
+    wolf.name = "Wolf"
+    wolf.world = world
+    add_child(wolf)
+
+    camera_rig = CameraRigScript.new()
+    camera_rig.name = "CameraRig"
+    camera_rig.player = player
+    camera_rig.world = world
+    add_child(camera_rig)
+    camera_rig.process_priority = 10
+
+    player.camera_rig = camera_rig
+    player.enemy = wolf
+    wolf.target = player
+
+    audio_director = AudioDirectorScript.new()
+    audio_director.name = "AudioDirector"
+    add_child(audio_director)
+
+    hud = HudScript.new()
+    hud.name = "HUD"
+    add_child(hud)
+    hud.setup(self)
+
+
+func _wire_signals() -> void:
+    player.attack_started.connect(_on_player_attack_started)
+    player.attack_hit.connect(_on_player_attack_hit)
+    player.damaged.connect(_on_player_damaged)
+    player.died.connect(_on_player_died)
+
+    wolf.aggro.connect(_on_wolf_aggro)
+    wolf.attack_started.connect(_on_wolf_attack_started)
+    wolf.damaged.connect(_on_wolf_damaged)
+    wolf.died.connect(_on_wolf_died)
+
+
+# ---------------------------------------------------------------------------
+# Состояние игры и новый поход
+# ---------------------------------------------------------------------------
+
+func _start_new_campaign(announce: bool) -> void:
+    if int(world.seed_value) != world_seed:
+        world.set_seed(world_seed)
+    kills = 0
+    _victory = false
+    _game_over = false
+
+    var start: Vector2 = get_player_start_xz()
+    player.reset_state(Balance.WARRIOR_MAX_HP)
+    player.place_at(start.x, start.y)
+    player.rotation.y = PI  # модель смотрит в +Z; лицом на север (-Z)
+
+    var wolf_start: Vector2 = get_wolf_start_xz()
+    wolf.reset_state(wolf_start.x, wolf_start.y, Balance.WOLF_MAX_HP, true)
+
+    camera_rig.reset_view()
+    hud.hide_banner()
+    if announce:
+        hud.show_status("Новый поход. Волк ждёт впереди.", 3.0)
+
+
+## Публичный новый поход (R после победы/гибели, кнопки, тесты).
+func new_campaign() -> void:
+    if _paused:
+        _set_paused(false, false)
+    _start_new_campaign(true)
+    if not _benchmark_active():
+        _capture_mouse()
+
+
+func get_player_start_xz() -> Vector2:
+    return Vector2(world.path_x(WC.PLAYER_START_Z), WC.PLAYER_START_Z)
+
+
+func get_wolf_start_xz() -> Vector2:
+    return Vector2(world.path_x(WC.WOLF_START_Z) + WC.WOLF_START_SIDE_OFFSET, WC.WOLF_START_Z)
+
+
+func is_paused() -> bool:
+    return _paused
+
+
+func is_game_over() -> bool:
+    return _game_over
+
+
+func is_victory() -> bool:
+    return _victory
+
+
+# ---------------------------------------------------------------------------
+# Пауза и захват мыши
+# ---------------------------------------------------------------------------
+
+func toggle_pause() -> void:
+    if _benchmark_active():
+        return
+    _set_paused(not _paused)
+
+
+func resume_game() -> void:
+    if _paused:
+        _set_paused(false)
+
+
+func _set_paused(value: bool, with_sound: bool = true) -> void:
+    if _paused == value:
+        return
+    _paused = value
+    if _paused:
+        get_tree().paused = true
+        hud.show_pause(true)
+        Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    else:
+        get_tree().paused = false
+        hud.show_pause(false)
+        if not _game_over:
+            _capture_mouse()
+    if with_sound and audio_director != null:
+        audio_director.play_cue("ui_click")
+
+
+func _capture_mouse() -> void:
+    if _benchmark_active() or _paused:
+        return
+    Input.mouse_mode = Input.MOUSE_MODE_CAPTURED
+
+
+func _benchmark_active() -> bool:
+    return bool(_benchmark_config.get("benchmark", false))
+
+
+func toggle_fps_panel() -> bool:
+    return hud.toggle_fps()
+
+
+func set_bus_volume(bus_name: String, value: float) -> void:
+    if audio_director != null:
+        audio_director.set_bus_slider(bus_name, value)
+
+
+func _unhandled_input(event: InputEvent) -> void:
+    if _benchmark_active() or _paused:
+        return
+
+    if event is InputEventMouseButton:
+        var mouse_event: InputEventMouseButton = event
+        if mouse_event.pressed and mouse_event.button_index == MOUSE_BUTTON_LEFT and Input.mouse_mode != Input.MOUSE_MODE_CAPTURED:
+            if not _game_over:
+                _capture_mouse()
+                get_viewport().set_input_as_handled()
+            return
+
+    if event.is_action_pressed("quick_save"):
+        quick_save()
+        get_viewport().set_input_as_handled()
+    elif event.is_action_pressed("quick_load"):
+        quick_load()
+        get_viewport().set_input_as_handled()
+    elif event.is_action_pressed("toggle_fps"):
+        toggle_fps_panel()
+        get_viewport().set_input_as_handled()
+    elif event.is_action_pressed("restart"):
+        if _game_over:
+            new_campaign()
+            get_viewport().set_input_as_handled()
+
+
+# ---------------------------------------------------------------------------
+# Сохранение и загрузка
+# ---------------------------------------------------------------------------
+
+func _next_timestamp() -> float:
+    var now: float = Time.get_unix_time_from_system()
+    var stamp: float = maxf(now, _last_saved_at + 0.001)
+    _last_saved_at = stamp
+    return stamp
+
+
+## Снимок только из простых данных (без Node/Resource). Время монотонно растёт.
+func capture_snapshot() -> Dictionary:
+    var timestamp: float = _next_timestamp()
+    return {
+        "version": SaveSystem.SAVE_VERSION,
+        "seed": int(world.seed_value),
+        "saved_at": SaveSystem.iso_from_unix(timestamp),
+        "saved_at_unix": timestamp,
+        "kills": kills,
+        "player": {
+            "x": snappedf(player.global_position.x, 0.001),
+            "z": snappedf(player.global_position.z, 0.001),
+            "hp": int(player.hp),
+        },
+        "wolf": {
+            "state": "dead" if bool(wolf.dead) else "alive",
+            "x": snappedf(wolf.global_position.x, 0.001),
+            "z": snappedf(wolf.global_position.z, 0.001),
+            "hp": int(wolf.hp),
+        },
+        "camera_yaw": snappedf(float(camera_rig.yaw), 0.0001),
+    }
+
+
+## F5: слот 1 (user://saves/slot_1.json). При ошибке — статус и false.
+func quick_save() -> bool:
+    if _benchmark_active():
+        return false
+    if bool(player.dead):
+        hud.show_status("Герой погиб — сохранение недоступно. R — новый поход.", 4.0)
+        audio_director.play_cue("ui_deny")
+        return false
+    var snapshot: Dictionary = capture_snapshot()
+    var result: Dictionary = SaveSystem.save_atomic(save_path, snapshot)
+    if bool(result.get("ok", false)):
+        hud.show_status("Сохранено: слот 1 · " + _time_from_iso(String(snapshot["saved_at"])), 4.0)
+        audio_director.play_cue("ui_confirm")
+        return true
+    hud.show_status("Не удалось сохранить: " + String(result.get("message", "неизвестная ошибка")), 6.0)
+    audio_director.play_cue("ui_deny")
+    return false
+
+
+## F9: самый свежий валидный слот среди slot_1 и autosave.
+func quick_load() -> bool:
+    if _benchmark_active():
+        return false
+    var result: Dictionary = SaveSystem.load_freshest([save_path, autosave_path])
+    return _apply_load_result(result)
+
+
+## Загрузка конкретного файла (кнопка/тест): primary, при повреждении — .bak.
+func load_game_from(path: String) -> bool:
+    if _benchmark_active():
+        return false
+    var result: Dictionary = SaveSystem.load_file(path, true)
+    return _apply_load_result(result)
+
+
+func _apply_load_result(result: Dictionary) -> bool:
+    if not bool(result.get("ok", false)):
+        var status: String = String(result.get("status", "invalid"))
+        hud.show_status(_load_error_text(status), 6.0)
+        audio_director.play_cue("ui_deny")
+        return false
+    if _paused:
+        _set_paused(false, false)
+    var data: Dictionary = result["data"]
+    _apply_snapshot(data)
+    _last_saved_at = maxf(_last_saved_at, float(data["saved_at_unix"]))
+    var label: String = _slot_label_for_path(String(result.get("path", "")))
+    var text: String = "Загружено: " + label
+    if bool(result.get("used_backup", false)):
+        text += " (резервная копия .bak)"
+    if _victory:
+        text += " · волк повержен, R — новый поход"
+    hud.show_status(text, 5.0)
+    audio_director.play_cue("ui_confirm")
+    if not _paused:
+        _capture_mouse()
+    return true
+
+
+func _apply_snapshot(data: Dictionary) -> void:
+    var new_seed: int = int(data["seed"])
+    if new_seed != int(world.seed_value):
+        world.set_seed(new_seed)
+    kills = int(data["kills"])
+
+    var player_data: Dictionary = data["player"]
+    player.reset_state(int(player_data["hp"]))
+    player.place_at(float(player_data["x"]), float(player_data["z"]))
+
+    var wolf_data: Dictionary = data["wolf"]
+    var wolf_alive: bool = String(wolf_data["state"]) == "alive"
+    wolf.reset_state(float(wolf_data["x"]), float(wolf_data["z"]), int(wolf_data["hp"]), wolf_alive)
+
+    camera_rig.reset_view()
+    var loaded_yaw: float = float(data["camera_yaw"])
+    camera_rig.set_yaw(loaded_yaw, true)
+    player.rotation.y = loaded_yaw + PI
+
+    _victory = bool(wolf.dead)
+    _game_over = _victory
+    if _victory:
+        hud.show_banner("Волк повержен", "R — новый поход")
+    else:
+        hud.hide_banner()
+    camera_rig.snap()
+
+
+func _load_error_text(status: String) -> String:
+    match status:
+        "missing":
+            return "Сохранение не найдено."
+        "newer_version":
+            return "Сохранение создано более новой версией игры — загрузка отменена, старый .bak не используется."
+        "invalid":
+            return "Сохранение повреждено или не прошло проверку; резервная копия не найдена или тоже повреждена."
+        _:
+            return "Не удалось загрузить сохранение."
+
+
+func _slot_label_for_path(path_text: String) -> String:
+    if path_text == save_path:
+        return "слот 1"
+    if path_text == autosave_path:
+        return "автосейв"
+    return path_text.get_file()
+
+
+func _time_from_iso(saved_at: String) -> String:
+    if saved_at.length() >= 16:
+        return saved_at.substr(11, 5)
+    return saved_at
+
+
+# ---------------------------------------------------------------------------
+# Сигналы боя и победы
+# ---------------------------------------------------------------------------
+
+func _on_player_attack_started() -> void:
+    audio_director.play_cue("swing")
+
+
+func _on_player_attack_hit(_target, _amount) -> void:
+    audio_director.play_cue("hit")
+    camera_rig.shake(0.09, 0.15)
+
+
+func _on_player_damaged(_amount, _remaining) -> void:
+    audio_director.play_cue("player_hurt")
+    camera_rig.shake(0.24, 0.22)
+
+
+func _on_player_died() -> void:
+    _game_over = true
+    _victory = false
+    audio_director.play_cue("defeat")
+    Input.mouse_mode = Input.MOUSE_MODE_VISIBLE
+    hud.show_banner("Вы пали", "R — новый поход · F9 — загрузить сохранение")
+    hud.show_status("Герой погиб. R — новый поход, F9 — загрузить сохранение.", 7.0)
+
+
+func _on_wolf_aggro() -> void:
+    audio_director.play_cue("wolf_growl")
+
+
+func _on_wolf_attack_started() -> void:
+    audio_director.play_cue("wolf_growl")
+
+
+func _on_wolf_damaged(_amount, remaining) -> void:
+    if int(remaining) > 0:
+        audio_director.play_cue("wolf_hurt")
+
+
+func _on_wolf_died() -> void:
+    if _victory:
+        return
+    _victory = true
+    _game_over = true
+    kills += 1
+    audio_director.play_cue("victory")
+    camera_rig.shake(0.16, 0.22)
+
+    var subtitle: String = "Автосейв записан · R — новый поход"
+    if _benchmark_active():
+        subtitle = "R — новый поход"
+        hud.show_status("Победа в замере.", 2.0)
+    else:
+        var autosave_result: Dictionary = SaveSystem.save_atomic(autosave_path, capture_snapshot())
+        if bool(autosave_result.get("ok", false)):
+            hud.show_status("Победа! Автосейв записан в отдельный слот.", 5.0)
+        else:
+            subtitle = "Автосейв не удался · R — новый поход"
+            hud.show_status("Победа! Но автосохранение не удалось: " + String(autosave_result.get("message", "ошибка записи")), 7.0)
+    hud.show_banner("Волк повержен", subtitle)
+
+
+# ---------------------------------------------------------------------------
+# Benchmark
+# ---------------------------------------------------------------------------
+
+func _start_benchmark() -> void:
+    _benchmark = BenchmarkRunnerScript.new()
+    _benchmark.name = "BenchmarkRunner"
+    add_child(_benchmark)
+    _benchmark.setup(self, _benchmark_config)
