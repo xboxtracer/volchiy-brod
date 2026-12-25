@@ -22,6 +22,11 @@ const PINE_SCALE_MIN: float = 0.82
 const PINE_SCALE_MAX: float = 1.28
 const ROCK_SCALE_MIN: float = 0.55
 const ROCK_SCALE_MAX: float = 1.35
+const HIGH_GRASS_COUNT: int = 620
+const HIGH_FERN_COUNT: int = 140
+const HIGH_FOLIAGE_MIN_Z: float = -21.0
+const HIGH_FOLIAGE_MAX_Z: float = 19.0
+const HIGH_FOLIAGE_X_LIMIT: float = 21.0
 
 const GRASS_A: Color = Color(0.20, 0.26, 0.22)
 const GRASS_B: Color = Color(0.36, 0.34, 0.24)
@@ -37,6 +42,7 @@ var obstacles: Array[Vector3] = []
 var model_sources: Dictionary = {}
 var pine_instances: Array[Node3D] = []
 var rock_instances: Array[Node3D] = []
+var foliage_instances: Array[MultiMeshInstance3D] = []
 var campfire_instance: Node3D = null
 var campfire_position: Vector3 = Vector3.ZERO
 
@@ -120,6 +126,7 @@ func rebuild() -> void:
     obstacles.clear()
     pine_instances.clear()
     rock_instances.clear()
+    foliage_instances.clear()
     campfire_instance = null
     model_sources.clear()
     terrain_mesh = null
@@ -134,6 +141,8 @@ func rebuild() -> void:
     _build_far_ground()
     _build_far_ridges()
     _build_forest()
+    if quality_id == "high":
+        _build_high_foliage()
     _build_campfire()
     Quality.apply_world(quality_id, self)
 
@@ -513,6 +522,90 @@ func _build_campfire() -> void:
     fire_light.shadow_enabled = false
     fire_light.light_specular = 0.3
     add_child(fire_light)
+
+
+func _find_mesh(node: Node) -> Mesh:
+    if node is MeshInstance3D:
+        return (node as MeshInstance3D).mesh
+    for child in node.get_children():
+        var found: Mesh = _find_mesh(child)
+        if found != null:
+            return found
+    return null
+
+
+func _load_high_foliage_mesh(path: String) -> Mesh:
+    var packed: PackedScene = load(path)
+    if packed == null:
+        return null
+    var instance: Node = packed.instantiate()
+    var mesh: Mesh = _find_mesh(instance)
+    instance.free()
+    return mesh
+
+
+func _foliage_material(kind: String) -> ShaderMaterial:
+    var material := ShaderMaterial.new()
+    material.shader = load("res://assets/high/foliage.gdshader")
+    if kind == "fern":
+        material.set_shader_parameter("base_color", Color(0.16, 0.30, 0.19, 1.0))
+        material.set_shader_parameter("tip_color", Color(0.38, 0.55, 0.26, 1.0))
+    else:
+        material.set_shader_parameter("base_color", Color(0.13, 0.27, 0.17, 1.0))
+        material.set_shader_parameter("tip_color", Color(0.35, 0.52, 0.23, 1.0))
+    return material
+
+
+func _build_high_foliage() -> void:
+    var grass_mesh: Mesh = _load_high_foliage_mesh("res://assets/high/grass.glb")
+    var fern_mesh: Mesh = _load_high_foliage_mesh("res://assets/high/fern.glb")
+    if grass_mesh == null or fern_mesh == null:
+        push_warning("High foliage meshes are unavailable")
+        return
+
+    var foliage_root := Node3D.new()
+    foliage_root.name = "HighFoliage"
+    add_child(foliage_root)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = seed_value * 104729 + 2718
+    _add_foliage_multimesh(foliage_root, "GrassMultiMesh", grass_mesh, _foliage_material("grass"), HIGH_GRASS_COUNT, rng, 0.16, 0.30, 0.42)
+    _add_foliage_multimesh(foliage_root, "FernMultiMesh", fern_mesh, _foliage_material("fern"), HIGH_FERN_COUNT, rng, 0.72, 1.18, 0.86)
+
+
+func _add_foliage_multimesh(parent: Node3D, node_name: String, mesh: Mesh, material: ShaderMaterial, count: int, rng: RandomNumberGenerator, min_scale: float, max_scale: float, separation: float) -> void:
+    var multimesh := MultiMesh.new()
+    multimesh.transform_format = MultiMesh.TRANSFORM_3D
+    multimesh.mesh = mesh
+    multimesh.instance_count = count
+    var placed: Array = []
+    var attempts := 0
+    var index := 0
+    while index < count and attempts < count * 80:
+        attempts += 1
+        var x := rng.randf_range(-HIGH_FOLIAGE_X_LIMIT, HIGH_FOLIAGE_X_LIMIT)
+        var z := rng.randf_range(HIGH_FOLIAGE_MIN_Z, HIGH_FOLIAGE_MAX_Z)
+        var point := Vector2(x, z)
+        if absf(x - path_x(z)) < 4.8:
+            continue
+        if point.distance_to(_player_start_xz()) < 4.6 or point.distance_to(_wolf_start_xz()) < 3.0 or point.distance_to(_campfire_xz()) < 3.0:
+            continue
+        if _too_close(placed, point, separation):
+            continue
+        var scale_factor := rng.randf_range(min_scale, max_scale)
+        var rotation := rng.randf_range(0.0, TAU)
+        var basis := Basis(Vector3.UP, rotation).scaled(Vector3.ONE * scale_factor)
+        multimesh.set_instance_transform(index, Transform3D(basis, Vector3(x, height_at(x, z), z)))
+        placed.append(point)
+        index += 1
+    if index < count:
+        multimesh.instance_count = index
+    var instance := MultiMeshInstance3D.new()
+    instance.name = node_name
+    instance.multimesh = multimesh
+    instance.material_override = material
+    instance.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
+    parent.add_child(instance)
+    foliage_instances.append(instance)
 
 
 # ---------------------------------------------------------------------------

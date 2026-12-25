@@ -167,6 +167,8 @@ func _run() -> void:
     var ground: ShaderMaterial = world.get_node("Terrain").material_override
     _check(ground.shader != null and ground.get_shader_parameter("gravel") is Texture2D and ground.get_shader_parameter("moss") is Texture2D, "high: слои грунта загружены")
     _check(world.obstacles == initial_obstacles and _game.player.position == initial_position, "high: сохранены коллизии и позиция")
+    _check(world.foliage_instances.size() == 2, "high: два MultiMesh слоя растительности")
+    _check(world.foliage_instances[0].multimesh.instance_count >= 600 and world.foliage_instances[1].multimesh.instance_count >= 130, "high: MultiMesh содержит траву и папоротники")
     world.set_seed(_game.world_seed + 1)
     _check(world.terrain_vertex_count == 193 * 193 and world.sun.directional_shadow_max_distance == 96, "high сохраняется при смене seed")
     world.set_seed(_game.world_seed)
@@ -189,6 +191,7 @@ func _run() -> void:
     _check(_game.get_quality_id() == "medium" and is_equal_approx(world.sun.directional_shadow_max_distance, 58.0), "выбор «Средняя» в OptionButton применяет medium")
     _check(Quality.load_settings(_game.settings_path) == "medium", "выбор в OptionButton сохранён")
     _check(world.terrain_vertex_count == 97 * 97 and world.get_node("Terrain").material_override is StandardMaterial3D and world.obstacles == initial_obstacles, "medium возвращает исходный чанк")
+    _check(world.foliage_instances.is_empty() and world.get_node_or_null("HighFoliage") == null, "medium отключает High MultiMesh")
 
     _game.toggle_pause()
     await process_frame
