@@ -27,6 +27,11 @@ const HIGH_FERN_COUNT: int = 140
 const HIGH_FOLIAGE_MIN_Z: float = -21.0
 const HIGH_FOLIAGE_MAX_Z: float = 19.0
 const HIGH_FOLIAGE_X_LIMIT: float = 21.0
+const HIGH_TREE_COUNT: int = 8
+const HIGH_ROCK_COUNT: int = 6
+const HIGH_DETAIL_MIN_Z: float = -25.0
+const HIGH_DETAIL_MAX_Z: float = 12.0
+const HIGH_DETAIL_X_LIMIT: float = 20.0
 
 const GRASS_A: Color = Color(0.20, 0.26, 0.22)
 const GRASS_B: Color = Color(0.36, 0.34, 0.24)
@@ -43,6 +48,7 @@ var model_sources: Dictionary = {}
 var pine_instances: Array[Node3D] = []
 var rock_instances: Array[Node3D] = []
 var foliage_instances: Array[MultiMeshInstance3D] = []
+var detail_model_sources: Dictionary = {}
 var campfire_instance: Node3D = null
 var campfire_position: Vector3 = Vector3.ZERO
 
@@ -127,6 +133,7 @@ func rebuild() -> void:
     pine_instances.clear()
     rock_instances.clear()
     foliage_instances.clear()
+    detail_model_sources.clear()
     campfire_instance = null
     model_sources.clear()
     terrain_mesh = null
@@ -142,6 +149,7 @@ func rebuild() -> void:
     _build_far_ridges()
     _build_forest()
     if quality_id == "high":
+        _build_high_detail_models()
         _build_high_foliage()
     _build_campfire()
     Quality.apply_world(quality_id, self)
@@ -570,6 +578,61 @@ func _build_high_foliage() -> void:
     rng.seed = seed_value * 104729 + 2718
     _add_foliage_multimesh(foliage_root, "GrassMultiMesh", grass_mesh, _foliage_material("grass"), HIGH_GRASS_COUNT, rng, 0.16, 0.30, 0.42)
     _add_foliage_multimesh(foliage_root, "FernMultiMesh", fern_mesh, _foliage_material("fern"), HIGH_FERN_COUNT, rng, 0.72, 1.18, 0.86)
+
+
+func _build_high_detail_models() -> void:
+    var library: Array[Array] = [
+        ["res://assets/models/pine.glb", "res://assets/high/pine_variant1.glb", "res://assets/high/pine_variant2.glb"],
+        ["res://assets/models/rock.glb", "res://assets/high/rock_variant1.glb", "res://assets/high/rock_variant2.glb"],
+    ]
+    var containers: Array[Node3D] = []
+    for name in ["HighPines", "HighRocks"]:
+        var container := Node3D.new()
+        container.name = name
+        add_child(container)
+        containers.append(container)
+    var rng := RandomNumberGenerator.new()
+    rng.seed = seed_value * 130363 + 8191
+    detail_model_sources = {"pine": [], "rock": []}
+    _place_detail_family(containers[0], library[0], "pine", HIGH_TREE_COUNT, 4.8, 2.3, rng)
+    _place_detail_family(containers[1], library[1], "rock", HIGH_ROCK_COUNT, 2.8, 1.1, rng)
+
+
+func _place_detail_family(parent: Node3D, paths: Array, kind: String, count: int, path_clear: float, spacing: float, rng: RandomNumberGenerator) -> void:
+    var scenes: Array[PackedScene] = []
+    for path in paths:
+        var scene: PackedScene = load(String(path))
+        if scene == null:
+            push_warning("High detail model missing: " + String(path))
+            return
+        scenes.append(scene)
+    var placed: Array = []
+    var attempts := 0
+    var side_counts := [0, 0]
+    while placed.size() < count and attempts < count * 100:
+        attempts += 1
+        var side := 0 if side_counts[0] <= side_counts[1] else 1
+        var x := rng.randf_range(-HIGH_DETAIL_X_LIMIT, -5.5) if side == 0 else rng.randf_range(5.5, HIGH_DETAIL_X_LIMIT)
+        var z := rng.randf_range(HIGH_DETAIL_MIN_Z, HIGH_DETAIL_MAX_Z)
+        var point := Vector2(x, z)
+        var path_side := x - path_x(z)
+        if absf(path_side) < path_clear or signf(path_side) != (-1.0 if side == 0 else 1.0): continue
+        if point.distance_to(_player_start_xz()) < 10.0 or point.distance_to(_wolf_start_xz()) < 7.0 or point.distance_to(_campfire_xz()) < 7.0:
+            continue
+        if _slope_at(x, z) > (0.55 if kind == "pine" else 0.65) or _too_close(placed, point, spacing):
+            continue
+        var variant := rng.randi_range(0, scenes.size()-1)
+        var model := scenes[variant].instantiate() as Node3D
+        var scale_factor := rng.randf_range(0.84, 1.04) if kind == "pine" else rng.randf_range(0.68, 1.05)
+        model.position = Vector3(x, height_at(x, z), z)
+        model.rotation.y = rng.randf_range(0, TAU)
+        model.scale = Vector3.ONE * scale_factor
+        parent.add_child(model)
+        placed.append(point)
+        side_counts[side] += 1
+        detail_model_sources[kind].append(variant)
+    if side_counts[0] == 0 or side_counts[1] == 0:
+        push_warning("High %s layout did not populate both sides: %s" % [kind, side_counts])
 
 
 func _add_foliage_multimesh(parent: Node3D, node_name: String, mesh: Mesh, material: ShaderMaterial, count: int, rng: RandomNumberGenerator, min_scale: float, max_scale: float, separation: float) -> void:

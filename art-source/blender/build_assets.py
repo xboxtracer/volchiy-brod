@@ -978,7 +978,7 @@ def _add_pine_tier(b, tier_idx, z_bottom, z_apex, radius, phase, sides=12, rng=N
     b.add(verts, faces, mats)
 
 
-def build_pine_geometry(b):
+def build_pine_geometry(b, variant=0):
     # trunk (tapered, 7-sided)
     trunk = [
         zring(0.0, 0.270, 0.270),
@@ -1026,7 +1026,14 @@ def build_pine_geometry(b):
         (4.76, 6.00, 0.36, 2.20),
     ]
     for idx, (zb, za, r, ph) in enumerate(tiers):
-        _add_pine_tier(b, idx, zb, za, r, ph, sides=12, rng=random.Random(7001 + idx))
+        if variant == 0:
+            # Preserve the exact original asset's tier geometry and random stream.
+            _add_pine_tier(b, idx, zb, za, r, ph, sides=12, rng=random.Random(7001 + idx))
+        else:
+            variant_rng = random.Random(7001 + idx + variant * 7919)
+            radius_scale = 1.0 + (variant_rng.random() - 0.5) * 0.16
+            height_shift = (variant_rng.random() - 0.5) * 0.16
+            _add_pine_tier(b, idx, zb, za + height_shift, r * radius_scale, ph + variant * 0.37, sides=12, rng=variant_rng)
 
 
 def build_pine(coll):
