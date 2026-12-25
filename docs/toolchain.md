@@ -31,6 +31,11 @@
 - Лицензия: **GNU GPL, версия 2 или новее** (так указано в поставляемом `copyright.txt`; полный текст и сведения о сторонних компонентах — в `C:\Users\Курбатов\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\license\license.md`). Blender используется только как инструмент; созданные в нём оригинальные модели передаются по MIT проекта.
 - Проверка: `blender.exe --version` вывела `Blender 4.5.18 LTS`. Генерация и проверка ассетов — в [godot-art.md](godot-art.md).
 
+## Домашний стенд RTX 3080
+
+- Godot `4.8.stable.official.6b1d9928d`: `C:\Users\Overlord\Documents\Strata\Workspace\tools\godot\Godot_v4.8-stable_win64_console.exe`, шаблоны `%APPDATA%\Godot\export_templates\4.8.stable`.
+- Blender 4.5.18 LTS: `C:\Users\Overlord\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\blender.exe`. Портативный ZIP с `download.blender.org`, SHA-256 совпал с официальным файлом и значением выше. При запуске: `4b433dc91dcc`, 2026-12-15. Используются только модули из поставки Blender. PATH не изменялся.
+
 ## Внешние справочные материалы
 
 Пакет `awesome-gamedev-agent-skills` не устанавливался. Читались только `SKILL.md` RPG, audio-design, save-systems и Game Loop на закреплённом коммите `2edd54a`; см. [selected-gamedev-skills.md](selected-gamedev-skills.md). Код из навыков не копировался; при переносе фрагментов понадобилась бы Apache-2.0-атрибуция.

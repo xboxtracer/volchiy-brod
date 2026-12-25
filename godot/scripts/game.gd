@@ -70,6 +70,7 @@ func _ready() -> void:
 
 func _setup_scene() -> void:
     world = WorldChunkScript.new(world_seed)
+    world.quality_id = _quality_id
     world.name = "World"
     add_child(world)
 

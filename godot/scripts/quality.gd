@@ -104,20 +104,7 @@ static func apply(preset_id: String, world, camera_rig, viewport: Viewport = nul
     var preset: Dictionary = PRESETS[preset_id] as Dictionary
 
     if world != null:
-        if world.environment != null:
-            world.environment.fog_density = float(preset["fog_density"])
-        if world.sun != null:
-            var sun: DirectionalLight3D = world.sun as DirectionalLight3D
-            sun.shadow_enabled = true
-            sun.directional_shadow_max_distance = float(preset["shadow_max_distance"])
-            sun.directional_shadow_split_1 = float(preset["shadow_split_1"])
-            sun.directional_shadow_split_2 = float(preset["shadow_split_2"])
-            sun.directional_shadow_split_3 = float(preset["shadow_split_3"])
-            match int(preset["shadow_splits"]):
-                4:
-                    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS
-                _:
-                    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
+        world.set_quality(preset_id)
         # Godot по умолчанию держит directional shadow atlas в 16-битном режиме
         # (rendering/lights_and_shadows/directional_shadow/16_bits=true).
         # true сохраняет исходную точность и скорость; false включал 32-бит и
@@ -132,6 +119,18 @@ static func apply(preset_id: String, world, camera_rig, viewport: Viewport = nul
         viewport.msaa_3d = Viewport.MSAA_2X if String(preset["msaa"]) == "2x" else Viewport.MSAA_DISABLED
 
     return true
+
+
+## Переустанавливается и после загрузки слота с другим seed.
+static func apply_world(preset_id: String, world) -> void:
+    var preset: Dictionary = PRESETS[preset_id]
+    world.environment.fog_density = preset.fog_density
+    var sun: DirectionalLight3D = world.sun
+    sun.directional_shadow_max_distance = preset.shadow_max_distance
+    sun.directional_shadow_split_1 = preset.shadow_split_1
+    sun.directional_shadow_split_2 = preset.shadow_split_2
+    sun.directional_shadow_split_3 = preset.shadow_split_3
+    sun.directional_shadow_mode = DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS if preset.shadow_splits == 4 else DirectionalLight3D.SHADOW_PARALLEL_2_SPLITS
 
 
 ## Прочитать выбор игрока из отдельного файла настроек (не из слотов сохранения).

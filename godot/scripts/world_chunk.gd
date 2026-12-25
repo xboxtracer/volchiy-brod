@@ -8,6 +8,7 @@ extends Node3D
 
 const ModelLibrary = preload("res://scripts/model_library.gd")
 const WC = preload("res://scripts/world_constants.gd")
+const Quality = preload("res://scripts/quality.gd")
 
 const HALF_EXTENT: float = WC.HALF_EXTENT
 const WALK_LIMIT: float = WC.WALK_LIMIT
@@ -29,6 +30,7 @@ const MUD: Color = Color(0.25, 0.21, 0.16)
 const FROST: Color = Color(0.62, 0.67, 0.70)
 
 var seed_value: int = 1337
+var quality_id: String = Quality.DEFAULT_PRESET
 ## (x, z, радиус) круговых препятствий для актёров.
 var obstacles: Array[Vector3] = []
 ## "pine"/"rock"/"campfire" → "glb" | "fallback" | "none".
@@ -100,6 +102,15 @@ func set_seed(p_seed: int) -> void:
         rebuild()
 
 
+func set_quality(preset_id: String) -> void:
+    var change_detail := (quality_id == "high") != (preset_id == "high")
+    quality_id = preset_id
+    if change_detail and _built:
+        rebuild()
+    else:
+        Quality.apply_world(quality_id, self)
+
+
 ## Полная (пере)сборка содержимого чанка.
 func rebuild() -> void:
     _built = true
@@ -124,6 +135,7 @@ func rebuild() -> void:
     _build_far_ridges()
     _build_forest()
     _build_campfire()
+    Quality.apply_world(quality_id, self)
 
 
 # ---------------------------------------------------------------------------
@@ -241,11 +253,15 @@ func _build_environment() -> void:
 
 
 func _build_terrain() -> void:
-    var cells: int = GRID_CELLS
+    var detailed := quality_id == "high"
+    var cells: int = GRID_CELLS * 2 if detailed else GRID_CELLS
     var row: int = cells + 1
     var verts: PackedVector3Array = PackedVector3Array()
     var normals: PackedVector3Array = PackedVector3Array()
     var colors: PackedColorArray = PackedColorArray()
+    var uv := PackedVector2Array()
+    if detailed:
+        uv.resize(row * row)
     var indices: PackedInt32Array = PackedInt32Array()
     verts.resize(row * row)
     normals.resize(row * row)
@@ -253,6 +269,7 @@ func _build_terrain() -> void:
     var step: float = (HALF_EXTENT * 2.0) / float(cells)
     for iz in range(row):
         var z: float = -HALF_EXTENT + float(iz) * step
+        var centre := path_x(z)
         for ix in range(row):
             var x: float = -HALF_EXTENT + float(ix) * step
             var index: int = iz * row + ix
@@ -260,6 +277,8 @@ func _build_terrain() -> void:
             verts[index] = Vector3(x, h, z)
             normals[index] = _normal_at(x, z)
             colors[index] = _ground_color(x, z, h)
+            if detailed:
+                uv[index] = Vector2(x - centre, z)
     for iz in range(cells):
         for ix in range(cells):
             var a: int = iz * row + ix
@@ -280,6 +299,8 @@ func _build_terrain() -> void:
     arrays[Mesh.ARRAY_VERTEX] = verts
     arrays[Mesh.ARRAY_NORMAL] = normals
     arrays[Mesh.ARRAY_COLOR] = colors
+    if detailed:
+        arrays[Mesh.ARRAY_TEX_UV] = uv
     arrays[Mesh.ARRAY_INDEX] = indices
     var mesh: ArrayMesh = ArrayMesh.new()
     mesh.add_surface_from_arrays(Mesh.PRIMITIVE_TRIANGLES, arrays)
@@ -294,6 +315,12 @@ func _build_terrain() -> void:
     terrain.name = "Terrain"
     terrain.mesh = mesh
     terrain.material_override = material
+    if detailed:
+        var ground := ShaderMaterial.new()
+        ground.shader = load("res://assets/high/ground.gdshader")
+        for layer in ["gravel", "moss"]:
+            ground.set_shader_parameter(layer, load("res://assets/high/%s.png" % layer))
+        terrain.material_override = ground
     terrain.cast_shadow = GeometryInstance3D.SHADOW_CASTING_SETTING_OFF
     add_child(terrain)
     terrain_mesh = mesh

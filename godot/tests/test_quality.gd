@@ -151,6 +151,8 @@ func _run() -> void:
     var hp_before: int = int(_game.player.hp)
     var wolf_before: int = int(_game.wolf.hp)
     var kills_before: int = int(_game.kills)
+    var initial_obstacles: Array = world.obstacles.duplicate()
+    var initial_position: Vector3 = _game.player.position
 
     _check(_game.set_quality("low") and _game.get_quality_id() == "low", "set_quality(low) принят")
     _check(is_equal_approx(world.environment.fog_density, 0.013) and is_equal_approx(world.sun.directional_shadow_max_distance, 42.0), "low: туман 0.013 и тени 42")
@@ -161,6 +163,13 @@ func _run() -> void:
     _check(int(_game.player.hp) == hp_before and int(_game.wolf.hp) == wolf_before and int(_game.kills) == kills_before, "качество не меняет HP/врага/kills")
 
     _check(_game.set_quality("high") and _game.get_quality_id() == "high", "set_quality(high) принят")
+    _check(world.terrain_vertex_count == 193 * 193, "high: двойная плотность сетки по обеим осям")
+    var ground: ShaderMaterial = world.get_node("Terrain").material_override
+    _check(ground.shader != null and ground.get_shader_parameter("gravel") is Texture2D and ground.get_shader_parameter("moss") is Texture2D, "high: слои грунта загружены")
+    _check(world.obstacles == initial_obstacles and _game.player.position == initial_position, "high: сохранены коллизии и позиция")
+    world.set_seed(_game.world_seed + 1)
+    _check(world.terrain_vertex_count == 193 * 193 and world.sun.directional_shadow_max_distance == 96, "high сохраняется при смене seed")
+    world.set_seed(_game.world_seed)
     _check(is_equal_approx(world.environment.fog_density, 0.009) and is_equal_approx(world.sun.directional_shadow_max_distance, 96.0), "high: туман 0.009 и тени 96")
     _check(world.sun.directional_shadow_mode == DirectionalLight3D.SHADOW_PARALLEL_4_SPLITS, "high: 4 каскада теней")
     _check(is_equal_approx(world.sun.directional_shadow_split_1, 0.12) and is_equal_approx(world.sun.directional_shadow_split_3, 0.62), "high: каскады 0.12/0.62")
@@ -179,6 +188,7 @@ func _run() -> void:
     await process_frame
     _check(_game.get_quality_id() == "medium" and is_equal_approx(world.sun.directional_shadow_max_distance, 58.0), "выбор «Средняя» в OptionButton применяет medium")
     _check(Quality.load_settings(_game.settings_path) == "medium", "выбор в OptionButton сохранён")
+    _check(world.terrain_vertex_count == 97 * 97 and world.get_node("Terrain").material_override is StandardMaterial3D and world.obstacles == initial_obstacles, "medium возвращает исходный чанк")
 
     _game.toggle_pause()
     await process_frame
