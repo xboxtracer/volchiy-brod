@@ -91,7 +91,7 @@ func _test_routing(audio) -> void:
     var counts: Dictionary = {"Music": 0, "SFX": 0, "Ambience": 0, "UI": 0}
     var all_named: bool = true
     var all_not_master: bool = true
-    var all_with_stream: bool = true
+    var loop_streams_loaded: bool = true
     for node in players:
         var player: AudioStreamPlayer = node
         var bus_name: String = String(player.bus)
@@ -99,13 +99,14 @@ func _test_routing(audio) -> void:
             all_named = false
         if bus_name == "Master":
             all_not_master = false
-        if player.stream == null:
-            all_with_stream = false
+        # SFX/UI-пулы получают поток при первом play_cue; на старте поток обязателен у петель.
+        if (bus_name == "Music" or bus_name == "Ambience") and player.stream == null:
+            loop_streams_loaded = false
         if counts.has(bus_name):
             counts[bus_name] = int(counts[bus_name]) + 1
     _check(all_named, "каждый плеер направлен в Music/SFX/Ambience/UI")
     _check(all_not_master, "ни один плеер не остался на Master")
-    _check(all_with_stream, "у каждого плеера загружен поток")
+    _check(loop_streams_loaded, "у петель Music и Ambience загружен поток")
     _check(int(counts["Music"]) == 1, "один Music-плеер")
     _check(int(counts["Ambience"]) == 1, "один Ambience-плеер")
     _check(int(counts["SFX"]) == AudioDirectorScript.MAX_SFX_ONESHOTS, "SFX-пул = MAX_SFX_ONESHOTS (%d)" % AudioDirectorScript.MAX_SFX_ONESHOTS)
@@ -131,7 +132,7 @@ func _test_sliders(audio) -> void:
 
         audio.set_bus_slider(bus_name, 0.0)
         _check(AudioServer.is_bus_mute(index), "%s: 0 → mute" % bus_name)
-        _check(db_to_linear(AudioServer.get_bus_volume_db(index)) < 0.0001, "%s: 0 → линейный ноль" % bus_name)
+        _check(AudioServer.get_bus_volume_db(index) <= -80.0 and db_to_linear(AudioServer.get_bus_volume_db(index)) <= 0.00011, "%s: 0 → −80 дБ (линейный ноль при mute)" % bus_name)
 
         audio.set_bus_slider(bus_name, 0.5)
         _check(not AudioServer.is_bus_mute(index), "%s: 0.5 → не mute" % bus_name)

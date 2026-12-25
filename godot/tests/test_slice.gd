@@ -33,8 +33,8 @@ func _check(condition: bool, label: String) -> void:
 
 func _finish() -> void:
     _release_all_actions()
-    if get_tree().paused:
-        get_tree().paused = false
+    if paused:
+        paused = false
     TestSupport.clean_test_dir()
     if _failures.is_empty():
         print("Проверок: %d, провалов: 0" % _checks)
@@ -85,8 +85,8 @@ func _run() -> void:
     await _test_pause()
 
     _release_all_actions()
-    if get_tree().paused:
-        get_tree().paused = false
+    if paused:
+        paused = false
     _game.queue_free()
     _game = null
     await process_frame
@@ -457,7 +457,7 @@ func _test_pause() -> void:
     await process_frame
 
     _game.toggle_pause()
-    _check(_game.is_paused() and get_tree().paused, "пауза включает tree.paused")
+    _check(_game.is_paused() and paused, "пауза включает tree.paused")
     _check(_game.hud.is_pause_menu_open(), "меню паузы открыто")
     _check(_game.hud.resume_button != null and _game.hud.save_button != null and _game.hud.load_button != null, "в паузе есть кнопки Продолжить/Сохранить/Загрузить")
 
@@ -472,7 +472,7 @@ func _test_pause() -> void:
     _check(FileAccess.file_exists(_game.save_path) and _game.is_paused(), "кнопка «Сохранить» пишет слот и не снимает паузу")
 
     _game.hud.resume_button.pressed.emit()
-    _check(not _game.is_paused() and not get_tree().paused, "кнопка «Продолжить» снимает паузу")
+    _check(not _game.is_paused() and not paused, "кнопка «Продолжить» снимает паузу")
     _check(not _game.hud.is_pause_menu_open(), "меню паузы закрыто")
 
     var start_z: float = player.global_position.z
@@ -490,14 +490,14 @@ func _test_pause() -> void:
     Input.parse_input_event(_pause_event())
     await process_frame
     await process_frame
-    _check(_game.is_paused() and get_tree().paused, "Esc (действие pause) открывает паузу")
+    _check(_game.is_paused() and paused, "Esc (действие pause) открывает паузу")
     Input.parse_input_event(_pause_event())
     await process_frame
     await process_frame
-    _check(not _game.is_paused() and not get_tree().paused, "повторный Esc снимает паузу")
+    _check(not _game.is_paused() and not paused, "повторный Esc снимает паузу")
 
     if _game.is_paused():
         _game.resume_game()
-    if get_tree().paused:
-        get_tree().paused = false
+    if paused:
+        paused = false
     await process_frame

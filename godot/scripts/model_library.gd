@@ -14,6 +14,16 @@ const MODELS: Dictionary = {
     "wolf": "res://assets/models/wolf.glb",
 }
 
+## glTF-сцены из Blender приходят с общим корнем NorthTractAssets. Для игры
+## приводим имя корня к контрактному имени ассета (Pine, Rock, ...).
+const ROOT_NAMES: Dictionary = {
+    "pine": "Pine",
+    "rock": "Rock",
+    "campfire": "Campfire",
+    "warrior": "Warrior",
+    "wolf": "Wolf",
+}
+
 
 ## Возвращает {node: Node3D, source: "glb" | "fallback"}.
 static func create_model(kind: String) -> Dictionary:
@@ -23,6 +33,7 @@ static func create_model(kind: String) -> Dictionary:
         if packed != null:
             var instance: Node = packed.instantiate()
             if instance is Node3D:
+                instance.name = String(ROOT_NAMES.get(kind, kind.capitalize()))
                 return {"node": instance, "source": "glb"}
             if instance != null:
                 instance.free()

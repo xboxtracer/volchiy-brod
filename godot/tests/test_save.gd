@@ -118,7 +118,7 @@ func _run() -> void:
     TestSupport.write_text(path, "{\"version\": 1, \"player\": {")
     var after_corrupt: Dictionary = SaveSystem.load_file(path)
     _check(after_corrupt["ok"] and after_corrupt["used_backup"] and after_corrupt["source"] == "backup", "повреждённый primary → загружен .bak")
-    _check(after_corrupt["data"] == norm_second, "из .bak пришёл валидный снимок B")
+    _check(after_corrupt["data"] == norm_first, "из .bak пришёл валидный прежний снимок A (B был в повреждённом primary)")
 
     # --- Невалидный primary (JSON валиден, hp вне диапазона) читает .bak ---
     var invalid_primary: Dictionary = second.duplicate(true)
@@ -126,8 +126,8 @@ func _run() -> void:
     TestSupport.write_text(path, JSON.stringify(invalid_primary))
     var after_invalid: Dictionary = SaveSystem.load_file(path)
     _check(after_invalid["ok"] and after_invalid["used_backup"], "невалидный primary (hp 999) → загружен .bak")
-    _check(after_invalid["data"] == norm_second, "после невалидного primary данные из .bak")
-    _check(not after_invalid["data"].has("player") or int(after_invalid["data"]["player"]["hp"]) == 82, "невалидный hp 999 не попал в игру")
+    _check(after_invalid["data"] == norm_first, "после невалидного primary данные из .bak (снимок A)")
+    _check(not after_invalid["data"].has("player") or int(after_invalid["data"]["player"]["hp"]) == 100, "невалидный hp 999 не попал в игру")
 
     # --- Более новая версия primary: отказ без подмены .bak ---
     var newer_primary: Dictionary = second.duplicate(true)
