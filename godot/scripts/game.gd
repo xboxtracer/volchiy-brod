@@ -18,6 +18,7 @@ const HudScript = preload("res://scripts/hud.gd")
 const SaveSystem = preload("res://scripts/save_system.gd")
 const BenchmarkRunnerScript = preload("res://scripts/benchmark_runner.gd")
 const InputActions = preload("res://scripts/input_actions.gd")
+const Quality = preload("res://scripts/quality.gd")
 const WC = preload("res://scripts/world_constants.gd")
 
 const DEFAULT_SEED: int = 1337
@@ -25,6 +26,7 @@ const DEFAULT_SEED: int = 1337
 ## Пути слотов настраиваются (например, тестами через user://test_saves/...).
 @export var save_path: String = "user://saves/slot_1.json"
 @export var autosave_path: String = "user://saves/autosave.json"
+@export var settings_path: String = "user://settings.cfg"
 @export var world_seed: int = DEFAULT_SEED
 
 var world: Node3D = null
@@ -42,17 +44,21 @@ var _game_over: bool = false
 var _last_saved_at: float = 0.0
 var _benchmark_config: Dictionary = {}
 var _benchmark: Node = null
+var _quality_id: String = Quality.DEFAULT_PRESET
 
 
 func _enter_tree() -> void:
     InputActions.ensure()
     _benchmark_config = BenchmarkRunnerScript.parse_args(OS.get_cmdline_user_args())
+    var cli_quality: String = Quality.parse_cli_quality(OS.get_cmdline_user_args())
+    _quality_id = cli_quality if cli_quality != "" else Quality.load_settings(settings_path)
     if bool(_benchmark_config.get("benchmark", false)):
         BenchmarkRunnerScript.apply_display_config(get_window())
 
 
 func _ready() -> void:
     _setup_scene()
+    Quality.apply(_quality_id, world, camera_rig, get_viewport())
     _wire_signals()
     _start_new_campaign(false)
     if _benchmark_active():
@@ -96,6 +102,24 @@ func _setup_scene() -> void:
     hud.name = "HUD"
     add_child(hud)
     hud.setup(self)
+
+
+func get_quality_id() -> String:
+    return _quality_id
+
+
+## Сменить профиль качества. Настройка хранится отдельно от слотов сохранения.
+func set_quality(preset_id: String, persist: bool = true) -> bool:
+    if not Quality.is_valid(preset_id):
+        return false
+    _quality_id = preset_id
+    Quality.apply(_quality_id, world, camera_rig, get_viewport())
+    if persist and not Quality.save_settings(settings_path, _quality_id):
+        if hud != null:
+            hud.show_status("Не удалось сохранить выбор качества графики.", 5.0)
+    if hud != null:
+        hud.sync_quality_ui(_quality_id)
+    return true
 
 
 func _wire_signals() -> void:

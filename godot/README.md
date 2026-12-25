@@ -5,7 +5,7 @@
 сохранения, экспорт `.exe` и автономный benchmark. Браузерная версия в корне репозитория
 остаётся рабочей и этим проектом не затрагивается.
 
-> **Статус на 25.12.2026.** Вертикальный срез работает: импорт GLB/WAV, 5 headless-тестов,
+> **Статус на 25.12.2026.** Вертикальный срез работает: импорт GLB/WAV, 6 headless-тестов,
 > визуальный плейтест (25 проверок, 6 кадров 1280×720), экспорт Windows x64 и benchmark
 > выполнены. Итоги и ограничения — в [docs/godot-vertical-slice.md](../docs/godot-vertical-slice.md).
 > Это проба переноса, а не полная замена браузерной игры: XP, уровни, лут, экипировка, квесты,
@@ -33,6 +33,24 @@ $Godot = 'C:\Users\Курбатов\Tools\Godot-4.8\Godot_v4.8-stable_win64_cons
 проверку моделей — это ожидаемо до `--import`. Для сборки `.exe` нужны официальные шаблоны
 экспорта Godot 4.8 (установлены в `%APPDATA%\Godot\export_templates\4.8.stable`).
 
+## Профили качества
+
+В паузе (Esc → «Качество») выбираются три профиля. Выбор хранится отдельно от сохранений
+игры в `user://settings.cfg` (`[video] quality=...`); смена качества не меняет HP, волка,
+инвентарь, позицию или слоты сохранения.
+
+| Профиль | 3D-масштаб | MSAA | Атлас теней | Каскады / дальность | Туман | Дальность камеры | Назначение |
+|---|---:|---|---:|---|---:|---:|---|
+| Низкая | 0.8× | выкл. | 1024 | 2 / 42 м | 0.013 | 140 м | облегчённый режим для слабых ПК |
+| Средняя (по умолчанию) | 1.0× | выкл. | 2048 | 2 / 58 м | 0.011 | 180 м | исходные настройки среза, 60 FPS на HD 620 |
+| Высокая | 1.0× | 2× | 4096 | 4 / 96 м | 0.009 | 230 м | для дискретной видеокарты (RTX 3080 и др.) |
+
+Профиль можно задать на запуск: `VolchiyBrod.exe -- --quality=high` (или `--quality low`).
+CLI-значение имеет приоритет над `settings.cfg` и не перезаписывает его. «Высокая» на
+HD 620 в замерах даёт около 33 FPS — это стенд для 3080, не для текущего ноутбука.
+Атлас теней остаётся 16-битным, как в исходном project setting: 32-битный вариант заметно
+снижал FPS даже на «Средней».
+
 ## Управление
 
 | Клавиша | Действие |
@@ -46,7 +64,7 @@ $Godot = 'C:\Users\Курбатов\Tools\Godot-4.8\Godot_v4.8-stable_win64_cons
 | F9 | загрузить самый свежий валидный слот (слот 1 или автосейв) |
 | R | новый поход после победы или гибели героя |
 | F3 | показать/скрыть панель FPS (кадр, разрешение, метод рендера) |
-| Esc | пауза, ползунки громкости, кнопки Продолжить / Сохранить / Загрузить |
+| Esc | пауза, ползунки громкости, выбор качества, кнопки Продолжить / Сохранить / Загрузить |
 | Клик по сцене | вернуть захват мыши (после паузы, потери фокуса или выхода из окна) |
 
 Старт: детерминированный seed 1337, герой на тропе лицом на север (yaw камеры 0), волк
@@ -75,6 +93,7 @@ godot/
     save_system.gd       JSON v1: атомарная запись, .bak, отказ новой версии, валидация
     world_chunk.gd       чанк 64×64: рельеф/тропа/цвета, GLB, свет, небо, туман, препятствия
     model_library.gd     загрузка GLB (нормализует корень NorthTractAssets → Pine/Warrior/…)
+    quality.gd           профили Низкая/Средняя/Высокая, CLI, settings.cfg, применение
     player.gd            герой: движение, удар, дуга, Tween-SwordPivot, урон
     wolf.gd              один волк: агрессия, погоня, удар по дистанции, смерть
     camera_rig.gd        орбитальная камера, ограничения, тряска
@@ -90,10 +109,11 @@ godot/
   tools/gen_input_map.mjs генератор секции [input] для project.godot
   tests/
     test_balance.gd, test_save.gd, test_audio.gd, test_slice.gd,
-    test_benchmark.gd, test_support.gd, playtest_visual.gd
+    test_benchmark.gd, test_quality.gd, test_support.gd, playtest_visual.gd
   README.md              этот файл
 art-source/blender/      исходник .blend, скрипты сборки/проверки и превью (см. docs/godot-art.md)
 docs/godot-vertical-slice.md — итоговый отчёт, журнал Game Loop и ограничения
+docs/remote-3080.md      — чек-лист первого замера на 3080-ПК
 docs/evidence/           JSON/PNG финального benchmark
 docs/images/             превью ассетов и кадры визуального плейтеста
 ```
@@ -147,10 +167,11 @@ docs/images/             превью ассетов и кадры визуал�
 & $Godot --headless --path godot --script res://tests/test_audio.gd
 & $Godot --headless --path godot --script res://tests/test_slice.gd
 & $Godot --headless --path godot --script res://tests/test_benchmark.gd
+& $Godot --headless --path godot --script res://tests/test_quality.gd
 ```
 
 Успех — код возврата 0 и маркеры `TEST_BALANCE ok`, `SAVE_ROUNDTRIP ok` (плюс `TEST_SAVE ok`),
-`TEST_AUDIO ok`, `TEST_SLICE ok`, `TEST_BENCHMARK ok`. Провал — `FAIL` и код 1. Тесты не
+`TEST_AUDIO ok`, `TEST_SLICE ok`, `TEST_BENCHMARK ok`, `TEST_QUALITY ok`. Провал — `FAIL` и код 1. Тесты не
 используют GUI-ввод (кроме `Input.action_press` и синтетического `InputEventAction`) и не
 читают/не пишут реальные слоты: только `user://test_saves/...` с уборкой в конце.
 `test_slice.gd` требует после `--import` настоящие GLB (source == `glb`) и проверяет
@@ -182,14 +203,18 @@ New-Item -ItemType Directory -Force -Path godot\build\windows | Out-Null
 ```
 
 Замер (после `--` идут пользовательские аргументы; vsync отключается кодом, окно 1280×720,
-рендер Compatibility из `project.godot`, 2 с прогрева и минимум 30 кадров, затем автономный
+рендер Compatibility из `project.godot`, 2 с прогрева и минимум 60 кадров, затем автономный
 сценарий: сближение с волком, движение камеры, удары, новый поход после победы/гибели):
 
 ```powershell
 $exe = 'C:\Users\Курбатов\new\godot\build\windows\VolchiyBrod.exe'
-& $exe -- --benchmark --benchmark-seconds=15 `
+& $exe -- --benchmark --benchmark-seconds=15 --quality=medium `
   --benchmark-output=C:\Users\Курбатов\new\docs\evidence\godot-benchmark.json `
   --benchmark-screenshot=C:\Users\Курбатов\new\docs\evidence\godot-benchmark.png
+
+# Профиль для 3080-стенда (на HD 620 не включать):
+& $exe -- --benchmark --benchmark-seconds=15 --quality=high `
+  --benchmark-output=C:\temp\3080-high.json --benchmark-screenshot=C:\temp\3080-high.png
 ```
 
 Код 0 — JSON и PNG записаны; иначе 1 и `BENCHMARK_FAIL ...` в stderr. Скриншот берётся из
@@ -200,7 +225,8 @@ $exe = 'C:\Users\Курбатов\new\godot\build\windows\VolchiyBrod.exe'
 `duration_seconds`, `measured_duration_seconds`, `warmup_seconds`, `warmup_frames`,
 `window`, `viewport`, `window_requested`, `renderer`, `current_method`, `rendering_driver`,
 `adapter_name`, `adapter_vendor`, `engine_version`, `os`, `timestamp`, `screenshot`, `ok`,
-`errors`. Benchmark не читает и не пишет реальные сохранения, не захватывает мышь и не
+`errors`, `quality`, `quality_preset`, `viewport_scaling_3d`, `viewport_msaa_3d`.
+Benchmark не читает и не пишет реальные сохранения, не захватывает мышь и не
 зависит от GUI-ввода. Обычный запуск benchmark-режим не включает.
 
 ## Вне рамок среза

@@ -63,6 +63,7 @@ func _run() -> void:
     _game = packed.instantiate()
     _game.save_path = TestSupport.TEST_DIR.path_join(SLOT_FILE)
     _game.autosave_path = TestSupport.TEST_DIR.path_join(AUTO_FILE)
+    _game.settings_path = TestSupport.TEST_DIR.path_join("slice_settings.cfg")
     root.add_child(_game)
     await process_frame
     await process_frame

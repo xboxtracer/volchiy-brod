@@ -1,0 +1,70 @@
+{
+  "ok": true,
+  "errors": [],
+  "timestamp": "2026-12-25T11:34:09Z",
+  "engine_version": "4.8-stable (official)",
+  "os": "Windows",
+  "renderer": "gl_compatibility",
+  "current_method": "gl_compatibility",
+  "rendering_driver": "opengl3_angle",
+  "adapter_name": "ANGLE (Intel, Intel(R) HD Graphics 620 (0x00005916) Direct3D11 vs_5_0 ps_5_0, D3D11-31.0.101.2140)",
+  "adapter_vendor": "Google Inc. (Intel)",
+  "window": {
+    "width": 1280,
+    "height": 720
+  },
+  "window_requested": {
+    "width": 1280,
+    "height": 720
+  },
+  "viewport": {
+    "width": 1280,
+    "height": 720
+  },
+  "quality": "high",
+  "quality_preset": {
+    "title": "Высокая",
+    "note": "MSAA 2×, тени 4096, 4 каскада, 96 м, дальность 230 м. Для дискретной видеокарты; на HD 620 не включать.",
+    "render_scale": 1.0,
+    "msaa": "2x",
+    "shadow_atlas": 4096,
+    "shadow_splits": 4,
+    "shadow_max_distance": 96.0,
+    "shadow_split_1": 0.12,
+    "shadow_split_2": 0.32,
+    "shadow_split_3": 0.62,
+    "fog_density": 0.009,
+    "camera_far": 230.0
+  },
+  "viewport_scaling_3d": 1.0,
+  "viewport_msaa_3d": 1,
+  "screenshot": {
+    "path": "C:\\Users\\Курбатов\\new\\godot\\.tmp\\quality-benchmark\\v2_high_10.png",
+    "width": 1280,
+    "height": 720,
+    "actual_viewport_size": [
+      1280,
+      720
+    ],
+    "resized": false
+  },
+  "vsync_disabled": true,
+  "warmup_seconds": 2.0,
+  "warmup_frames": 62,
+  "requested_seconds": 10.0,
+  "scenario": "автономный: сближение с волком, орбита камеры, удары; после победы/гибели — новый поход",
+  "low_1pct_definition": "средний FPS по самым медленным 1% кадров: 1000 * n / сумма их мс",
+  "p95_definition": "95-й процентиль времени кадра (ближайший ранг)",
+  "frames": 335,
+  "duration_seconds": 10.005928,
+  "avg_fps": 33.4801529653222,
+  "avg_frame_ms": 29.8684417910448,
+  "low_1pct_fps": 23.6188856609745,
+  "low_1pct_frames": 3,
+  "p95_frame_ms": 39.612,
+  "p99_frame_ms": 41.408,
+  "median_frame_ms": 30.443,
+  "max_frame_ms": 43.931,
+  "min_frame_ms": 16.805,
+  "measured_duration_seconds": 10.005928
+}

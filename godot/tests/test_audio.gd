@@ -55,6 +55,7 @@ func _run() -> void:
     _game = packed.instantiate()
     _game.save_path = TestSupport.TEST_DIR.path_join("audio_slot.json")
     _game.autosave_path = TestSupport.TEST_DIR.path_join("audio_auto.json")
+    _game.settings_path = TestSupport.TEST_DIR.path_join("audio_settings.cfg")
     root.add_child(_game)
     await process_frame
     await process_frame

@@ -12,10 +12,11 @@ extends Node
 ## Реальные сохранения не читаются и не пишутся.
 
 const Balance = preload("res://scripts/balance.gd")
+const Quality = preload("res://scripts/quality.gd")
 
 const WINDOW_SIZE: Vector2i = Vector2i(1280, 720)
 const WARMUP_SECONDS: float = 2.0
-const MIN_WARMUP_FRAMES: int = 30
+const MIN_WARMUP_FRAMES: int = 60
 const DEFAULT_SECONDS: float = 15.0
 const MIN_SECONDS: float = 1.0
 const MAX_SECONDS: float = 600.0
@@ -283,6 +284,9 @@ func _finish() -> void:
     var visible_size: Vector2 = viewport.get_visible_rect().size
     var version_info: Dictionary = Engine.get_version_info()
     var renderer_method: String = RenderingServer.get_current_rendering_method()
+    var quality_id: String = "medium"
+    if game != null and is_instance_valid(game) and game.has_method("get_quality_id"):
+        quality_id = String(game.get_quality_id())
 
     var doc: Dictionary = {
         "ok": false,
@@ -298,6 +302,10 @@ func _finish() -> void:
         "window": {"width": window_size.x, "height": window_size.y},
         "window_requested": {"width": WINDOW_SIZE.x, "height": WINDOW_SIZE.y},
         "viewport": {"width": int(visible_size.x), "height": int(visible_size.y)},
+        "quality": quality_id,
+        "quality_preset": Quality.get_preset(quality_id),
+        "viewport_scaling_3d": viewport.scaling_3d_scale,
+        "viewport_msaa_3d": viewport.msaa_3d,
         "screenshot": {
             "path": screenshot_path,
             "width": WINDOW_SIZE.x,

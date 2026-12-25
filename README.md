@@ -57,7 +57,7 @@ F3 показывает режим (WEBGL2, WEBGL или CPU). Чтобы вру
 
 ## Проба Godot
 
-В ветке `godot-migration` начат отдельный вертикальный срез в папке `godot/`: Godot 4.8, Compatibility, воин от третьего лица, один волк, один удар, чанк 64×64 м, сохранение v1, звук и экспорт Windows `.exe`. Запуск и команды — в [godot/README.md](godot/README.md), итоги, FPS и ограничения — в [docs/godot-vertical-slice.md](docs/godot-vertical-slice.md), модели и исходники Blender — в [docs/godot-art.md](docs/godot-art.md). Это проба переноса, а не полная замена игры: браузерная сборка в корне остаётся рабочей и не изменялась.
+В ветке `godot-migration` начат отдельный вертикальный срез в папке `godot/`: Godot 4.8, Compatibility, воин от третьего лица, один волк, один удар, чанк 64×64 м, сохранение v1, звук и экспорт Windows `.exe`. Добавлены профили качества «Низкая / Средняя / Высокая» (Esc → «Качество» или `--quality=...`). Запуск и команды — в [godot/README.md](godot/README.md), итоги, FPS и ограничения — в [docs/godot-vertical-slice.md](docs/godot-vertical-slice.md), модели и исходники Blender — в [docs/godot-art.md](docs/godot-art.md), подготовка к 3080-стенду — в [docs/remote-3080.md](docs/remote-3080.md). Это проба переноса, а не полная замена игры: браузерная сборка в корне остаётся рабочей и не изменялась.
 
 ## Лицензия
 

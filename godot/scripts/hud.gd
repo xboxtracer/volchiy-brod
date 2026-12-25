@@ -5,6 +5,7 @@ extends CanvasLayer
 ## возвращается без «залипшего» ввода.
 
 const BUS_ORDER: Array = ["Master", "Music", "SFX", "Ambience", "UI"]
+const Quality = preload("res://scripts/quality.gd")
 const BUS_LABELS: Dictionary = {
     "Master": "Общая",
     "Music": "Музыка",
@@ -40,6 +41,8 @@ var pause_panel: PanelContainer = null
 var resume_button: Button = null
 var save_button: Button = null
 var load_button: Button = null
+var quality_option: OptionButton = null
+var quality_note_label: Label = null
 var sliders: Dictionary = {}
 var percent_labels: Dictionary = {}
 
@@ -118,6 +121,7 @@ func show_pause(open: bool) -> void:
     pause_root.visible = open
     if open:
         _sync_sliders()
+        sync_quality_ui()
         if resume_button != null:
             resume_button.grab_focus()
 
@@ -333,6 +337,37 @@ func _build_pause_menu() -> void:
 
     for bus_name in BUS_ORDER:
         _add_volume_row(pause_box, String(bus_name))
+
+    pause_box.add_child(HSeparator.new())
+
+    var quality_row: HBoxContainer = HBoxContainer.new()
+    quality_row.name = "QualityRow"
+    quality_row.add_theme_constant_override("separation", 10)
+    pause_box.add_child(quality_row)
+
+    var quality_label: Label = _make_label("Качество", 15, TEXT_COLOR)
+    quality_label.custom_minimum_size = Vector2(142.0, 0.0)
+    quality_row.add_child(quality_label)
+
+    quality_option = OptionButton.new()
+    quality_option.name = "QualityOption"
+    quality_option.custom_minimum_size = Vector2(0.0, 32.0)
+    quality_option.size_flags_horizontal = Control.SIZE_EXPAND_FILL
+    quality_option.add_theme_font_size_override("font_size", 15)
+    quality_option.focus_mode = Control.FOCUS_ALL
+    for preset_value in Quality.ORDER:
+        var preset_id: String = String(preset_value)
+        var item_index: int = quality_option.item_count
+        quality_option.add_item(Quality.title_of(preset_id))
+        quality_option.set_item_metadata(item_index, preset_id)
+    quality_option.item_selected.connect(_on_quality_selected)
+    quality_row.add_child(quality_option)
+
+    quality_note_label = _make_label("", 13, MUTED_COLOR)
+    quality_note_label.name = "QualityNote"
+    quality_note_label.autowrap_mode = TextServer.AUTOWRAP_WORD_SMART
+    pause_box.add_child(quality_note_label)
+    sync_quality_ui()
 
     pause_box.add_child(HSeparator.new())
 
@@ -556,3 +591,25 @@ func _on_save_pressed() -> void:
 func _on_load_pressed() -> void:
     if game != null:
         game.quick_load()
+
+
+func sync_quality_ui(preset_id: String = "") -> void:
+    if not built or quality_option == null:
+        return
+    var id: String = preset_id
+    if id == "" and game != null:
+        id = game.get_quality_id()
+    id = Quality.normalize(id)
+    var index: int = Quality.ORDER.find(id)
+    if index >= 0:
+        quality_option.select(index)
+    if quality_note_label != null:
+        quality_note_label.text = String(Quality.get_preset(id).get("note", ""))
+
+
+func _on_quality_selected(index: int) -> void:
+    if game == null or quality_option == null:
+        return
+    var preset_id: String = String(quality_option.get_item_metadata(index))
+    if not game.set_quality(preset_id, true):
+        sync_quality_ui()
