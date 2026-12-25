@@ -259,6 +259,7 @@ MIT (копия [licenses/godot-LICENSE.txt](licenses/godot-LICENSE.txt)), Blend
 - [evidence/godot-quality-low-hd620.json](evidence/godot-quality-low-hd620.json),
   [evidence/godot-quality-high-hd620.json](evidence/godot-quality-high-hd620.json).
 - [remote-3080.md](remote-3080.md) — что сделать на 3080-ПК, когда появится доступ.
+- [handoff-3080.md](handoff-3080.md) — готовый промт для нового чата на 3080-ПК.
 - [images/blender-assets-preview.png](images/blender-assets-preview.png).
 - [images/godot-slice-start.png](images/godot-slice-start.png), [combat](images/godot-slice-combat.png),
   [victory](images/godot-slice-victory.png), [pause](images/godot-slice-pause.png).

@@ -1,5 +1,7 @@
 # Передача сессии — 25.12.2026 · после ручной приёмки, профили качества
 
+> **Контекст исходного чата — около 400k токенов (выше порога AGENTS ~195–208k).** Новый крупный этап здесь не начинается. Следующая сессия — на домашнем ПК с RTX 3080 по [handoff-3080.md](handoff-3080.md) (готовый промт для копирования). Работаем на двух ПК по очереди.
+
 ## Среда и git
 
 - Рабочая папка: `C:\Users\Курбатов\new` (Windows 10, PowerShell 5.1).
@@ -8,7 +10,7 @@
 - Godot: `C:\Users\Курбатов\Tools\Godot-4.8\Godot_v4.8-stable_win64_console.exe` (GUI-редактор без `_console`), 4.8 stable official; шаблоны — `C:\Users\Курбатов\AppData\Roaming\Godot\export_templates\4.8.stable`.
 - Blender: `C:\Users\Курбатов\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\blender.exe`, 4.5.18 LTS.
 - Интеграционная ветка **`godot-migration`** отправлена в `origin/godot-migration`.
-  Последний коммит перед этим handoff: **`0429a23`** (`0429a23f1b882fa1bb66c3a487cb3d9104441d7a`) — «Добавить профили качества и подготовку к стенду 3080». Сам handoff обновлён следующим коммитом; актуальный HEAD — `git log -1`.
+  Последний коммит перед этим обновлением: **`8693803`** (`86938034443e2ca77894eaabb55c51088479ab93`) — «Обновить передачу после ручной приёмки и профилей качества». Коммит `0429a23` — сами профили качества. После `8693803` добавлены только документы для передачи на 3080; актуальный HEAD — `git log -1`.
 - `main` и `origin/main` = **`6bb8f4a`** (v1.0.1), не менялись. PR, теги, релизы, GitHub Pages, настройки не трогались.
 - Локальные worktree `godot-art` (`6628cea`) и `godot-code` (`e52a461`) влиты в интеграционную ветку и остаются локальными. Временный worktree A/B-сравнения удалён.
 - Пуш разрешён только в `godot-migration`; других публикаций без новой явной команды не делать.
@@ -21,6 +23,7 @@
 - Исправлены находки: в `Quality.apply` атлас теней теперь 16-битный (`SHADOW_ATLAS_16_BITS = true`, как project setting; 32-битный заметно снижал FPS); benchmark-прогрев требует ≥2 с и ≥60 кадров; benchmark JSON пишет `quality`, `quality_preset`, `viewport_scaling_3d`, `viewport_msaa_3d`.
 - Сборка: `godot/build/windows/VolchiyBrod.exe` — 106 107 136 Б, SHA-256 `DC33F46B6B94A503AAB372FBB26AD8944C29143A3C7006C8C25D88CE03EFF77F`; каталог `godot/build/` игнорируется git.
 - Документы: [godot-vertical-slice.md](godot-vertical-slice.md) — итог, журнал, ограничения; [remote-3080.md](remote-3080.md) — чек-лист для 3080-ПК; [godot/README.md](../godot/README.md) — команды и профили; [godot-art.md](godot-art.md) — ассеты; [toolchain.md](toolchain.md) — инструменты; [godot-migration-plan.md](godot-migration-plan.md) — исходный план.
+- Передача на домашний ПК: [handoff-3080.md](handoff-3080.md) — готовый промт и порядок первых шагов.
 
 ## Проверки (после всех изменений)
 
