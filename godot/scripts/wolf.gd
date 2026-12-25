@@ -3,6 +3,8 @@ extends Node3D
 ## Удар засчитывается только если в момент удара цель в пределах WOLF_ATTACK_REACH:
 ## сквозь стены/по ушедшей цели урон не проходит. Без физического движка волк
 ## обходит круговые препятствия локальными пробами и не застревает на прямой.
+## Анимация — скелетные клипы из GLB; если AnimationPlayer в модели нет,
+## работают прежние запасные подпрыгивание и заваливание через Tween.
 
 signal state_changed(state)
 signal aggro
@@ -15,10 +17,12 @@ signal health_changed(hp)
 
 const Balance = preload("res://scripts/balance.gd")
 const ModelLibrary = preload("res://scripts/model_library.gd")
+const CharacterAnim = preload("res://scripts/character_anim.gd")
 
 const BODY_RADIUS: float = 0.45
 const TURN_RATE: float = 8.0
 const FLASH_TIME: float = 0.16
+const HURT_TIME: float = 0.4
 const BOB_SPEED: float = 10.0
 const BOB_HEIGHT: float = 0.035
 const DEATH_TILT_DEG: float = 72.0
@@ -37,10 +41,13 @@ var dead: bool = false
 var state: String = "idle"
 var model_source: String = "none"
 var visual: Node3D = null
+var anim: CharacterAnim = CharacterAnim.new()
 
 var _state_time: float = 0.0
 var _attack_cooldown: float = 0.0
 var _bob_time: float = 0.0
+var _moving: bool = false
+var _hurt_left: float = 0.0
 var _death_tween: Tween = null
 var _visual_rest_rotation: Vector3 = Vector3.ZERO
 var _visual_rest_position: Vector3 = Vector3.ZERO
@@ -58,6 +65,7 @@ func _ready() -> void:
     add_child(visual)
     _visual_rest_rotation = visual.rotation
     _visual_rest_position = visual.position
+    anim.attach(visual)
     _snap_to_ground()
 
 
@@ -87,6 +95,8 @@ func reset_state(x: float, z: float, new_hp: int, alive: bool) -> void:
     _attack_cooldown = 0.0
     _state_time = 0.0
     _bob_time = 0.0
+    _moving = false
+    _hurt_left = 0.0
     dead = not alive
     hp = 0 if dead else clampi(new_hp, 1, max_hp)
     state = "dead" if dead else "idle"
@@ -98,12 +108,20 @@ func reset_state(x: float, z: float, new_hp: int, alive: bool) -> void:
         var to_target: Vector3 = target.global_position - global_position
         if Vector2(to_target.x, to_target.z).length() > 0.01:
             rotation.y = atan2(to_target.x, to_target.z)
+    _update_animation()
     state_changed.emit(state)
     health_changed.emit(hp)
 
 
 func advance(delta: float) -> void:
+    _moving = false
+    _step(delta)
+    _update_animation()
+
+
+func _step(delta: float) -> void:
     _update_flash(delta)
+    _hurt_left = maxf(0.0, _hurt_left - delta)
     if dead:
         return
     _attack_cooldown = maxf(0.0, _attack_cooldown - delta)
@@ -153,9 +171,14 @@ func take_damage(amount: int) -> void:
         dead = true
         _set_state("dead")
         _play_death_tween()
+        _update_animation()
         died.emit()
     elif state == "idle":
         _set_state("chase")
+    else:
+        # Короткая отдача: клип Hurt перебивает покой и бег, но не замах.
+        _hurt_left = HURT_TIME
+        anim.play(CharacterAnim.HURT, 0.06, 1.0, true)
 
 
 func _set_state(new_state: String) -> void:
@@ -163,6 +186,9 @@ func _set_state(new_state: String) -> void:
         return
     state = new_state
     _state_time = 0.0
+    if state == "windup":
+        # Каждый замах начинается с начала клипа, даже если прошлый доиграл.
+        anim.play(CharacterAnim.ATTACK, 0.1, 1.0, true)
     state_changed.emit(state)
 
 
@@ -209,6 +235,7 @@ func _chase(delta: float, dxz: Vector2, dist: float) -> void:
             var new_position: Vector3 = Vector3(resolved.x, world.height_at(resolved.x, resolved.y), resolved.y)
             moved = new_position.distance_to(global_position) > 0.0005
             global_position = new_position
+    _moving = moved
     _update_bob(delta, moved)
 
 
@@ -228,8 +255,24 @@ func _strike() -> void:
 
 
 # ---------------------------------------------------------------------------
-# Анимация и вспышка (без переделки GLB)
+# Анимация и вспышка (скелетные клипы GLB; при их отсутствии — Tween)
 # ---------------------------------------------------------------------------
+
+## Клип по состоянию: смерть → замах/восстановление → отдача → бег → покой.
+func _update_animation() -> void:
+    if not anim.attached:
+        return
+    if dead:
+        anim.play(CharacterAnim.DEATH, 0.12)
+    elif state == "windup" or state == "recover":
+        anim.play(CharacterAnim.ATTACK)
+    elif _hurt_left > 0.0:
+        anim.play(CharacterAnim.HURT, 0.06)
+    elif state == "chase" and _moving:
+        anim.play(CharacterAnim.RUN)
+    else:
+        anim.play(CharacterAnim.IDLE)
+
 
 func _reset_visual_pose() -> void:
     if visual == null:
@@ -240,6 +283,9 @@ func _reset_visual_pose() -> void:
 
 func _apply_dead_pose_instant() -> void:
     if visual == null:
+        return
+    if anim.attached:
+        anim.play_to_end(CharacterAnim.DEATH)
         return
     visual.rotation = _visual_rest_rotation + Vector3(deg_to_rad(DEATH_TILT_DEG), 0.0, 0.0)
     visual.position = _visual_rest_position + Vector3(0.0, DEATH_LIFT, 0.0)
@@ -255,6 +301,9 @@ func _play_death_tween() -> void:
     if visual == null:
         return
     _stop_death_tween()
+    if anim.attached:
+        # Заваливание рисует клип Death; твин остаётся запасным путём.
+        return
     _death_tween = create_tween().set_parallel(true)
     _death_tween.tween_property(
         visual, "rotation",
@@ -268,6 +317,10 @@ func _play_death_tween() -> void:
 
 func _update_bob(delta: float, moving: bool) -> void:
     if visual == null or dead:
+        return
+    if anim.attached:
+        # Покачивание корпуса на бегу рисует клип Run.
+        visual.position = _visual_rest_position
         return
     if moving:
         _bob_time += delta * BOB_SPEED

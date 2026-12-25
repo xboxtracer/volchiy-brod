@@ -1,7 +1,8 @@
 extends Node3D
 ## Воин от третьего лица: движение относительно камеры, один удар с дугой и
-## окном перезарядки, получение урона. Анимация — Tween по SwordPivot, а если
-## его нет в модели, — по корню доступной модели (без переделки GLB).
+## окном перезарядки, получение урона. Анимация — скелетные клипы из GLB
+## (Idle/Walk/Run/Attack/Hurt/Death); если AnimationPlayer в модели нет,
+## работает прежний запасной вариант на Tween (SwordPivot или корень модели).
 
 signal attack_started
 signal attack_hit(target, amount)
@@ -12,10 +13,12 @@ signal health_changed(hp)
 
 const Balance = preload("res://scripts/balance.gd")
 const ModelLibrary = preload("res://scripts/model_library.gd")
+const CharacterAnim = preload("res://scripts/character_anim.gd")
 
 const BODY_RADIUS: float = 0.4
 const TURN_RATE: float = 11.0
 const FLASH_TIME: float = 0.16
+const HURT_TIME: float = 0.4
 const WOLF_MIN_DISTANCE: float = 0.95
 
 var world: Node3D = null
@@ -29,6 +32,7 @@ var model_source: String = "none"
 var visual: Node3D = null
 var sword_pivot: Node3D = null
 var has_sword_pivot: bool = false
+var anim: CharacterAnim = CharacterAnim.new()
 
 var attack_cooldown: float = 0.0
 var attack_active: bool = false
@@ -39,6 +43,9 @@ var _swing_target: Node3D = null
 var _sword_rest: Vector3 = Vector3.ZERO
 var _visual_rest: Vector3 = Vector3.ZERO
 var _swing_tween: Tween = null
+var _moving: bool = false
+var _sprinting: bool = false
+var _hurt_left: float = 0.0
 
 var _flash_material: StandardMaterial3D = null
 var _flash_meshes: Array[MeshInstance3D] = []
@@ -56,6 +63,7 @@ func _ready() -> void:
     has_sword_pivot = sword_pivot != null
     if sword_pivot != null:
         _sword_rest = sword_pivot.rotation
+    anim.attach(visual)
     _snap_to_ground()
 
 
@@ -101,6 +109,10 @@ func reset_state(new_hp: int) -> void:
     dead = false
     hp = clampi(new_hp, 1, max_hp)
     _restore_swing_pose()
+    _moving = false
+    _sprinting = false
+    _hurt_left = 0.0
+    _update_animation()
     health_changed.emit(hp)
 
 
@@ -120,7 +132,9 @@ func try_attack() -> bool:
 
 func advance(delta: float) -> void:
     _update_flash(delta)
+    _hurt_left = maxf(0.0, _hurt_left - delta)
     if dead:
+        _update_animation()
         return
     attack_cooldown = maxf(0.0, attack_cooldown - delta)
     if attack_active:
@@ -131,6 +145,7 @@ func advance(delta: float) -> void:
         if attack_elapsed >= Balance.ATTACK_TOTAL_TIME:
             attack_active = false
     _apply_movement(delta)
+    _update_animation()
 
 
 func take_damage(amount: int) -> void:
@@ -145,7 +160,12 @@ func take_damage(amount: int) -> void:
         attack_active = false
         _stop_swing_tween()
         _restore_swing_pose()
+        _update_animation()
         died.emit()
+    else:
+        # Короткая отдача: клип Hurt перебивает покой и шаг, но не удар.
+        _hurt_left = HURT_TIME
+        anim.play(CharacterAnim.HURT, 0.06, 1.0, true)
 
 
 func _aim_attack() -> void:
@@ -193,6 +213,8 @@ func _target_in_arc(target_node: Node3D) -> bool:
 
 
 func _apply_movement(delta: float) -> void:
+    _moving = false
+    _sprinting = false
     if world == null:
         return
     var move_x: float = Input.get_action_strength("move_right") - Input.get_action_strength("move_left")
@@ -208,8 +230,10 @@ func _apply_movement(delta: float) -> void:
     if direction.length_squared() < 0.0001:
         return
     direction = direction.normalized()
+    _moving = true
 
     var sprinting: bool = Input.is_action_pressed("sprint")
+    _sprinting = sprinting
     var speed: float = Balance.WARRIOR_SPRINT_SPEED if sprinting else Balance.WARRIOR_WALK_SPEED
     if attack_active:
         speed *= Balance.ATTACK_MOVE_FACTOR
@@ -251,6 +275,10 @@ func _restore_swing_pose() -> void:
 
 func _play_swing_animation() -> void:
     _stop_swing_tween()
+    if anim.attached:
+        # Скелетный клип удара: замах, рубящая дуга, возврат стойки.
+        anim.play(CharacterAnim.ATTACK, 0.08, 1.0, true)
+        return
     if sword_pivot != null:
         _swing_target = sword_pivot
         sword_pivot.rotation = _sword_rest
@@ -268,6 +296,22 @@ func _play_swing_animation() -> void:
         _swing_tween.tween_property(visual, "rotation", _visual_rest + Vector3(0.2, -0.2, 0.25), Balance.ATTACK_SWING_TIME).set_trans(Tween.TRANS_QUAD).set_ease(Tween.EASE_IN)
         _swing_tween.tween_property(visual, "rotation", _visual_rest + Vector3(0.08, -0.08, 0.1), Balance.ATTACK_RECOVER_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_OUT)
         _swing_tween.tween_property(visual, "rotation", _visual_rest, Balance.ATTACK_RETURN_TIME).set_trans(Tween.TRANS_SINE).set_ease(Tween.EASE_IN_OUT)
+
+
+## Клип по состоянию: смерть → удар → отдача → шаг/бег → покой.
+func _update_animation() -> void:
+    if not anim.attached:
+        return
+    if dead:
+        anim.play(CharacterAnim.DEATH, 0.12)
+    elif attack_active:
+        anim.play(CharacterAnim.ATTACK, 0.08)
+    elif _hurt_left > 0.0:
+        anim.play(CharacterAnim.HURT, 0.06)
+    elif _moving:
+        anim.play(CharacterAnim.RUN if _sprinting else CharacterAnim.WALK)
+    else:
+        anim.play(CharacterAnim.IDLE)
 
 
 func _collect_meshes(node: Node, out: Array[MeshInstance3D]) -> void:
