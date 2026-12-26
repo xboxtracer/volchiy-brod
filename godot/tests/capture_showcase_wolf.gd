@@ -1,10 +1,11 @@
 extends SceneTree
-## Кадры полигона после добавления волка TRELLIS.2 (не headless) — доказательство
-## этапа. Показывает тропу с фигурами, обзор всех пяти и крупный план волка.
+## Кадры полигона со скелетным волком TRELLIS.2 (не headless) — доказательство
+## этапа: тропа с фигурами, обзор всех пяти и полоса шага волка прямо в движке.
 ## Реальные сохранения не читаются и не изменяются.
 ## Запуск: godot --path godot --script res://tests/capture_showcase_wolf.gd
 
 const TestSupport = preload("res://tests/test_support.gd")
+const CharacterAnim = preload("res://scripts/character_anim.gd")
 const STAGE_DIR: String = "res://../docs/evidence/3080/stage-wolf/"
 
 
@@ -24,7 +25,7 @@ func _run() -> void:
     for i in range(45):
         await process_frame
 
-    # Вид по тропе от старта игрока: фигуры уходят вглубь.
+    # Вид по тропе от старта игрока.
     if not _shot("wolf-polygon-front.png"):
         quit(1)
         return
@@ -41,28 +42,35 @@ func _run() -> void:
         quit(1)
         return
 
-    # Крупные планы волка — пятая фигура впереди по тропе.
-    game.camera_rig.set_yaw(0.5)
-    game.camera_rig.distance = 3.2
-    game.camera_rig.pitch_deg = 12.0
-    _place(game, 0.6)
-    for i in range(30):
-        await process_frame
-    if not _shot("wolf-polygon-wolf.png"):
-        quit(1)
-        return
+    # Пятая фигура — волк; его AnimationPlayer держим в руках для управления.
+    var showcase: Node = game.get_node("KnightShowcase")
+    var wolf: Node = showcase.get_child(showcase.get_child_count() - 1)
+    var ap: AnimationPlayer = CharacterAnim.find_player(wolf)
+    print("WOLF_CLIPS ", ap.get_animation_list() if ap != null else "none")
 
+    # Полоса шага: камера сбоку у волка, замораживаем кадры клипа Walk.
     game.camera_rig.set_yaw(1.2)
-    game.camera_rig.distance = 3.2
+    game.camera_rig.distance = 3.4
     game.camera_rig.pitch_deg = 12.0
     _place(game, 0.6)
     for i in range(30):
         await process_frame
-    if not _shot("wolf-polygon-wolf-side.png"):
-        quit(1)
-        return
+    if ap != null:
+        ap.play(CharacterAnim.WALK)
+        ap.pause()
+        for k in 4:
+            ap.seek(float(k) * 0.2, true)
+            await process_frame
+            await process_frame
+            if not _shot("wolf-polygon-walk-%02d.png" % k):
+                quit(1)
+                return
+    else:
+        if not _shot("wolf-polygon-wolf-side.png"):
+            quit(1)
+            return
 
-    print("SHOWCASE_WOLF_OK objects=%d" % game.get_node("KnightShowcase").get_child_count())
+    print("SHOWCASE_WOLF_OK objects=%d" % showcase.get_child_count())
     game.queue_free()
     await process_frame
     TestSupport.clean_test_dir()

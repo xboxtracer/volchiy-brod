@@ -8,10 +8,12 @@ extends SceneTree
 
 const TestSupport = preload("res://tests/test_support.gd")
 const GameScript = preload("res://scripts/game.gd")
+const CharacterAnim = preload("res://scripts/character_anim.gd")
 
 const HEIGHT: float = 2.0
 const HEIGHT_TOL: float = 0.03
 const MIN_TRIS: int = 50000
+const WOLF_PATH: String = "res://assets/models/wolf_trellis2_anim.glb"
 
 var _failures: Array = []
 var _checks: int = 0
@@ -45,7 +47,7 @@ func _finish() -> void:
 
 
 func _run() -> void:
-    print("=== test_showcase: полигон с рыцарями ===")
+    print("=== test_showcase: полигон с моделями ===")
     TestSupport.clean_test_dir()
     TestSupport.ensure_test_dir()
 
@@ -96,6 +98,32 @@ func _run() -> void:
         _check(absf(bounds.size.y - expected) <= HEIGHT_TOL,
                 "%s: высота %.3f м ≈ %.3f" % [name, bounds.size.y, expected])
 
+    # 1b. Волк с ригом: скелет, скин и шесть канонических клипов.
+    _check(ResourceLoader.exists(WOLF_PATH), "анимированный волк существует")
+    if ResourceLoader.exists(WOLF_PATH):
+        var wpacked: PackedScene = load(WOLF_PATH)
+        var winst: Node = wpacked.instantiate()
+        root.add_child(winst)
+        await process_frame
+        var wap: AnimationPlayer = CharacterAnim.find_player(winst)
+        _check(wap != null, "у волка есть AnimationPlayer")
+        if wap != null:
+            for clip in CharacterAnim.ALL_CLIPS:
+                _check(wap.has_animation(clip), "у волка клип " + clip)
+        var wskinned: bool = false
+        for mi in _find_meshes(winst):
+            if mi.skin != null:
+                wskinned = true
+        _check(wskinned, "меш волка скинен")
+        var wskel: Skeleton3D = null
+        for s in winst.find_children("*", "Skeleton3D", true, false):
+            wskel = s
+            break
+        var bones: int = wskel.get_bone_count() if wskel != null else 0
+        _check(bones >= 19, "скелет волка: костей %d >= 19" % bones)
+        winst.queue_free()
+        await process_frame
+
     # 2. Рыцари одной высоты (для честного сравнения формы): разброс в допуске.
     _check(GameScript.SHOWCASE_HEIGHTS.size() == models.size(),
             "задана высота для каждой фигуры: %d" % GameScript.SHOWCASE_HEIGHTS.size())
@@ -145,6 +173,16 @@ func _run() -> void:
             if label != null and i < GameScript.SHOWCASE_LABELS.size():
                 _check(label.text == GameScript.SHOWCASE_LABELS[i],
                         "%s: подпись «%s»" % [child.name, label.text])
+
+        # Пятая фигура (волк) оживает: AnimationPlayer играет Idle в цикле.
+        var wolf_figure: Node = showcase.get_child(showcase.get_child_count() - 1)
+        var fap: AnimationPlayer = CharacterAnim.find_player(wolf_figure)
+        _check(fap != null, "пятая фигура имеет AnimationPlayer")
+        if fap != null:
+            _check(fap.get_animation_list().size() == CharacterAnim.ALL_CLIPS.size(),
+                    "у фигуры волка клипов: %d" % fap.get_animation_list().size())
+            _check(fap.is_playing() and String(fap.current_animation).ends_with("Idle"),
+                    "волк на полигоне играет Idle (текущий «%s»)" % fap.current_animation)
 
     # 4. Панель состояния на полигоне: строка волка спрятана (волка ведь нет).
     var hud: Node = game.hud

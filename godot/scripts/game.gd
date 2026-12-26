@@ -14,6 +14,7 @@ const PlayerScript = preload("res://scripts/player.gd")
 const WolfScript = preload("res://scripts/wolf.gd")
 const CameraRigScript = preload("res://scripts/camera_rig.gd")
 const AudioDirectorScript = preload("res://scripts/audio_director.gd")
+const CharacterAnimScript = preload("res://scripts/character_anim.gd")
 const HudScript = preload("res://scripts/hud.gd")
 const SaveSystem = preload("res://scripts/save_system.gd")
 const BenchmarkRunnerScript = preload("res://scripts/benchmark_runner.gd")
@@ -40,13 +41,14 @@ const DEFAULT_SEED: int = 1337
 @export var showcase_knights: bool = false
 ## Порядок и подписи моделей-кандидатов на полигоне (совпадает с tools/glb_stats).
 ## Первые четыре — кандидаты рыцаря, приведённые к единым 2 м для честного сравнения
-## формы; последняя фигура — волк TRELLIS.2 в игровом размере (до кончиков ушей).
+## формы; последняя фигура — волк TRELLIS.2 в игровом размере (до кончиков ушей),
+## со скелетной анимацией (Idle в цикле).
 const SHOWCASE_MODELS: Array[String] = [
     "res://assets/models/knight_trellis2.glb",
     "res://assets/models/knight_sf3d.glb",
     "res://assets/models/knight_triposr.glb",
     "res://assets/models/knight_blender.glb",
-    "res://assets/models/wolf_trellis2.glb",
+    "res://assets/models/wolf_trellis2_anim.glb",
 ]
 ## Подписи над фигурами (совпадают по порядку с SHOWCASE_MODELS).
 const SHOWCASE_LABELS: Array[String] = ["TRELLIS.2", "SF3D", "TripoSR", "Blender", "Wolf TRELLIS.2"]
@@ -131,6 +133,15 @@ func _spawn_showcase_knights() -> void:
         knight.name = "Figure%d" % (i + 1)
         showcase.add_child(knight)
         _add_showcase_label(knight, _showcase_label_text(i, path), _model_height(knight))
+        _play_showcase_idle(knight)
+
+
+## Оживляет фигуру, если в GLB есть скелетная анимация: включает Idle в цикле.
+## У статичных моделей AnimationPlayer нет — вызов ничего не делает.
+func _play_showcase_idle(knight: Node3D) -> void:
+    var anim = CharacterAnimScript.new()
+    if anim.attach(knight):
+        anim.play(CharacterAnimScript.IDLE, 0.0)
 
 
 ## Имя модели-кандидата для подписи: из SHOWCASE_LABELS, иначе из имени файла.

@@ -6,6 +6,8 @@
 /godot/.godot/
 /godot/build/
 /godot/.tmp/
+__pycache__/
+*.pyc
 
 # Файлы ОС
 .DS_Store
