@@ -184,6 +184,28 @@ func _run() -> void:
     game.queue_free()
     await process_frame
     await process_frame
+
+    # 5. Свободная поляна (clearing.tscn): волка нет, а мир и герой на месте.
+    var clearing_packed: PackedScene = load("res://scenes/clearing.tscn")
+    _check(clearing_packed != null, "clearing.tscn загружается")
+    if clearing_packed != null:
+        var clearing: Node3D = clearing_packed.instantiate()
+        clearing.save_path = TestSupport.TEST_DIR.path_join("clearing_slot.json")
+        clearing.autosave_path = TestSupport.TEST_DIR.path_join("clearing_auto.json")
+        clearing.settings_path = TestSupport.TEST_DIR.path_join("clearing_settings.cfg")
+        root.add_child(clearing)
+        await process_frame
+        await process_frame
+        _check(not clearing.spawn_wolf, "на поляне волк выключен (spawn_wolf = false)")
+        _check(clearing.wolf == null, "на поляне игровой волк не создан")
+        _check(clearing.world != null and clearing.player != null, "на поляне есть мир и герой")
+        var clearing_hud: Node = clearing.hud
+        if clearing_hud != null and clearing_hud.wolf_bar != null:
+            _check(not clearing_hud.wolf_bar.get_parent().visible, "на поляне строка волка в HUD скрыта")
+        clearing.queue_free()
+        await process_frame
+        await process_frame
+
     _finish()
 
 

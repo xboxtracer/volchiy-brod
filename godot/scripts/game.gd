@@ -39,6 +39,11 @@ const DEFAULT_SEED: int = 1337
 ## срез и тесты (они грузят main.tscn) не менялись; включает сцена
 ## scenes/showcase.tscn. Волчьи ветки не удалены — только спрятаны за проверкой.
 @export var showcase_knights: bool = false
+## Свободная поляна: волк не создаётся, а мир (ель, лагерь, тропа, рельеф) остаётся —
+## можно спокойно ходить без противника. По умолчанию включён, чтобы штатный срез и
+## тесты (они грузят main.tscn) не менялись; выключает сцена scenes/clearing.tscn,
+## которую открывает сборка. Волчьи ветки спрятаны за проверкой, не удалены.
+@export var spawn_wolf: bool = true
 ## Полигон показывает только модели, собранные по пайплайну TRELLIS.2 (см. AGENTS.md):
 ## рыцарь-кандидат, приведённый к 2 м для сравнения формы, и волк в игровом размере
 ## (до кончиков ушей) со скелетной анимацией (Idle в цикле).
@@ -193,7 +198,7 @@ func _setup_scene() -> void:
     add_child(player)
 
     wolf = null
-    if not showcase_knights:
+    if spawn_wolf and not showcase_knights:
         wolf = WolfScript.new()
         wolf.name = "Wolf"
         wolf.world = world
