@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Build the six original low-poly assets for "Volchiy Brod - Severny Trakt".
 
-Run with Blender 4.5 LTS (headless):
+Run with Blender 5.3.1 (headless):
 
     blender --background --factory-startup --python art-source/blender/build_assets.py
 
@@ -2543,7 +2543,7 @@ def write_readme_text():
     txt = bpy.data.texts.new("README_NORTH_TRACT")
     txt.use_fake_user = True
     txt.write(
-        "NORTH TRACT - original low-poly asset source (Blender 4.5 LTS, metric, +Z up, front = -Y).\n"
+        "NORTH TRACT - original low-poly asset source (Blender 5.3.1, metric, +Z up, front = -Y).\n"
         "Six editable collections at the origin: Warrior, Knight, Wolf, Pine, Rock, Campfire.\n"
         "Showcase contains instanced copies in a row and is what you see on opening.\n"
         "To edit: in the Outliner enable one source collection (and disable Showcase);\n"

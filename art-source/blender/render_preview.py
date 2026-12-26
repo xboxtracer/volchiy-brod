@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Render the contact sheet docs/images/blender-assets-preview.png.
 
-Run headless with Blender 4.5 LTS:
+Run headless with Blender 5.3.1:
 
     blender --background --factory-startup --python art-source/blender/render_preview.py
 
@@ -403,7 +403,7 @@ def header_elements():
         ("text", 28, 31, "NORTH TRACT  /  LOW-POLY ASSET SHEET", 30.0, INK, "LEFT", 1.08),
         ("text", 28, 61, "Original procedural models for the Volchiy Brod Godot vertical slice", 14.0, MUTED, "LEFT", 1.0),
         ("text", 1572, 30, "VOLCHIY BROD  /  SEVERNY TRAKT", 16.5, INK, "RIGHT", 1.05),
-        ("text", 1572, 56, "GODOT 4  ·  BLENDER 4.5.18 LTS  ·  WORKBENCH", 11.8, MUTED, "RIGHT", 1.0),
+        ("text", 1572, 56, f"GODOT 4  ·  BLENDER {bpy.app.version_string}  ·  WORKBENCH", 11.8, MUTED, "RIGHT", 1.0),
     ]
 
 

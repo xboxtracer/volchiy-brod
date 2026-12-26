@@ -23,18 +23,19 @@
 
 ## Blender
 
-- Версия: **4.5.18 LTS**, build date 2026-12-15, build commit date 2026-12-14.
-- Источник: [официальный каталог Blender 4.5 LTS](https://download.blender.org/release/Blender4.5/), файл `https://download.blender.org/release/Blender4.5/blender-4.5.18-windows-x64.zip`.
-- Установка: официальный портативный архив распакован в `C:\Users\Курбатов\Tools\Blender-4.5.18`.
-- Исполняемый файл: `C:\Users\Курбатов\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\blender.exe`.
-- Контрольная сумма архива: SHA-256 `a30713554b8fe83e92114d7792a75cbc5204333b6edd886852c82195572a6c34` — совпала с официальным `blender-4.5.18.sha256`.
-- Лицензия: **GNU GPL, версия 2 или новее** (так указано в поставляемом `copyright.txt`; полный текст и сведения о сторонних компонентах — в `C:\Users\Курбатов\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\license\license.md`). Blender используется только как инструмент; созданные в нём оригинальные модели передаются по MIT проекта.
-- Проверка: `blender.exe --version` вывела `Blender 4.5.18 LTS`. Генерация и проверка ассетов — в [godot-art.md](godot-art.md).
+- Версия: **5.3.1**, build date 2026-12-08, build commit date 2026-12-07, build hash `6dba84d904e6`, ветка `blender-v5.3-release`.
+- Источник: [официальный каталог Blender 5.3](https://download.blender.org/release/Blender5.3/), файл `https://download.blender.org/release/Blender5.3/blender-5.3.1-windows-x64.zip`.
+- Установка: официальный портативный архив распакован в `C:\Users\Overlord\Tools\Blender-5.3.1`.
+- Исполняемый файл: `C:\Users\Overlord\Tools\Blender-5.3.1\blender-5.3.1-windows-x64\blender.exe`.
+- Контрольная сумма архива: SHA-256 `7545c1e6e505297e8ba63d2cd6939daeba6c90c91946a8f6b7ef741e334b8005` — совпала с официальным `blender-5.3.1.sha256`.
+- Лицензия: **GNU GPL, версия 2 или новее** (так указано в поставляемом `copyright.txt`; полный текст и сведения о сторонних компонентах — в `C:\Users\Overlord\Tools\Blender-5.3.1\blender-5.3.1-windows-x64\license\license.md`). Blender используется только как инструмент; созданные в нём оригинальные модели передаются по MIT проекта.
+- Проверка: `blender.exe --version` вывела `Blender 5.3.1`. Генерация и проверка ассетов — в [godot-art.md](godot-art.md).
+- 26.12.2026: прежние установки Blender удалены (портативные 4.5.18 и 4.2.16 в `Tools`/`Workspace\tools` и MSI 4.2.16 в `C:\Program Files\Blender Foundation`) — на машине остаётся только 5.3.1. Ассеты (`build_assets.py`, `verify_assets.py`, `render_preview.py`) пересобраны и проверены в 5.3.1: `VERIFY_OK`.
 
 ## Домашний стенд RTX 3080
 
 - Godot `4.8.stable.official.6b1d9928d`: `C:\Users\Overlord\Documents\Strata\Workspace\tools\godot\Godot_v4.8-stable_win64_console.exe`, шаблоны `%APPDATA%\Godot\export_templates\4.8.stable`.
-- Blender 4.5.18 LTS: `C:\Users\Overlord\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\blender.exe`. Портативный ZIP с `download.blender.org`, SHA-256 совпал с официальным файлом и значением выше. При запуске: `4b433dc91dcc`, 2026-12-15. Используются только модули из поставки Blender. PATH не изменялся.
+- Blender 5.3.1: `C:\Users\Overlord\Tools\Blender-5.3.1\blender-5.3.1-windows-x64\blender.exe`. Портативный ZIP с `download.blender.org`, SHA-256 совпал с официальным файлом и значением выше. При запуске: `6dba84d904e6`, 2026-12-08. Используются только модули из поставки Blender. PATH не изменялся.
 
 ## Внешние справочные материалы
 

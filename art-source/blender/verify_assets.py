@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Verify the exported GLBs and the Blender source.
 
-Run headless with Blender 4.5 LTS:
+Run headless with Blender 5.3.1:
 
     blender --background --factory-startup --python art-source/blender/verify_assets.py
 

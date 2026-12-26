@@ -1,6 +1,6 @@
 # Оригинальные low-poly ассеты для Godot
 
-Дата: 26.12.2026. Ветка: `godot-migration`. Инструмент: Blender 4.5.18 LTS, только фоновый режим
+Дата: 26.12.2026. Ветка: `godot-migration`. Инструмент: Blender 5.3.1, только фоновый режим
 (`--background`), превью — Workbench. Внешние модели, текстуры, шрифты, аддоны, библиотеки и
 сетевые загрузки не использовались. Воин, рыцарь и волк — ригованные модели со скелетом и
 шестью клипами; ель, валун и костёр остаются статическими мешами. Проверка GLB и `.blend`
@@ -9,13 +9,13 @@
 
 ![Контактный лист шести ассетов](images/blender-assets-preview.png)
 
-Превью `docs/images/blender-assets-preview.png` — 1600×1080, 1 030 375 Б (равномерная сетка 3 × 2).
+Превью `docs/images/blender-assets-preview.png` — 1600×1080, 1 029 996 Б (равномерная сетка 3 × 2).
 Каждый 3D-тайл — отдельный headless-рендер Workbench ранее экспортированного GLB; шапка, подписи
 и подвал также отрисованы в Blender. Это не скриншот Godot.
 
-Позы рига (по шесть кадров на персонажа) — `docs/images/rig-preview-warrior.png` (1 179 019 Б),
-`docs/images/rig-preview-knight.png` (1 228 634 Б) и `docs/images/rig-preview-wolf.png`
-(1 025 019 Б); их делает `art-source/blender/render_rig_preview.py`.
+Позы рига (по шесть кадров на персонажа) — `docs/images/rig-preview-warrior.png` (1 179 904 Б),
+`docs/images/rig-preview-knight.png` (1 228 779 Б) и `docs/images/rig-preview-wolf.png`
+(1 025 567 Б); их делает `art-source/blender/render_rig_preview.py`.
 
 ## Состав и размеры
 
@@ -36,30 +36,30 @@
 
 | Файл | Назначение | Размер, Б |
 |---|---|---:|
-| [`art-source/blender/north_tract_assets.blend`](../art-source/blender/north_tract_assets.blend) | редактируемый исходник Blender | 3 172 765 |
-| [`art-source/blender/build_assets.py`](../art-source/blender/build_assets.py) | воспроизводимая генерация всех моделей, рига, клипов, GLB и `.blend` | 116 452 |
-| [`art-source/blender/verify_assets.py`](../art-source/blender/verify_assets.py) | разбор GLB (включая кожи и клипы), чистый реимпорт, проверка `.blend` | 45 198 |
-| [`art-source/blender/render_preview.py`](../art-source/blender/render_preview.py) | headless-рендер тайлов и сборка контактного листа | 18 265 |
+| [`art-source/blender/north_tract_assets.blend`](../art-source/blender/north_tract_assets.blend) | редактируемый исходник Blender | 478 014 |
+| [`art-source/blender/build_assets.py`](../art-source/blender/build_assets.py) | воспроизводимая генерация всех моделей, рига, клипов, GLB и `.blend` | 116 448 |
+| [`art-source/blender/verify_assets.py`](../art-source/blender/verify_assets.py) | разбор GLB (включая кожи и клипы), чистый реимпорт, проверка `.blend` | 45 196 |
+| [`art-source/blender/render_preview.py`](../art-source/blender/render_preview.py) | headless-рендер тайлов и сборка контактного листа | 18 278 |
 | [`art-source/blender/render_rig_preview.py`](../art-source/blender/render_rig_preview.py) | headless-рендер шести поз рига на персонажа | 3 807 |
-| [`docs/images/blender-assets-preview.png`](images/blender-assets-preview.png) | контактный лист | 1 030 375 |
-| [`docs/images/rig-preview-warrior.png`](images/rig-preview-warrior.png) | позы рига воина | 1 179 019 |
-| [`docs/images/rig-preview-knight.png`](images/rig-preview-knight.png) | позы рига рыцаря | 1 228 634 |
-| [`docs/images/rig-preview-wolf.png`](images/rig-preview-wolf.png) | позы рига волка | 1 025 019 |
+| [`docs/images/blender-assets-preview.png`](images/blender-assets-preview.png) | контактный лист | 1 029 996 |
+| [`docs/images/rig-preview-warrior.png`](images/rig-preview-warrior.png) | позы рига воина | 1 179 904 |
+| [`docs/images/rig-preview-knight.png`](images/rig-preview-knight.png) | позы рига рыцаря | 1 228 779 |
+| [`docs/images/rig-preview-wolf.png`](images/rig-preview-wolf.png) | позы рига волка | 1 025 567 |
 
 SHA-256:
 
 ```text
-warrior.glb    ad9b6cefb1da8db212c9b1ed63ed266c185bbdc640a6a67c0cdb363b85df04ec
-knight.glb     0f1665c103408f2187ed9e464f9a40d0eb16907da09ee7dfd1d45ca1149355d9
-wolf.glb       6503bd2721703751131ac4e9851a110566c08b9065243ca2b0832a0718a9a4db
-pine.glb       1f46415d66ba6cf87850560e2363015107aa9cb053c7ea0618e6170020fc4a9f
-rock.glb       8607ef418e54e767db606c1d1bf8eea864a1eef5aaf21f8b3115d6fd9548f3ad
-campfire.glb   3da4d4a0eb7bece566c519bb240d9ee5c08f8aac4d92f4f535f6a2a204637ecb
-.blend         e1ca01e46760b8c3c1e95776dc2044b75777e66fa1383bcbfe4ee3a5d81835e7
-preview.png    22647c42b5ff2ee9767cf097ac0701581413c3a299cea65828597acd6e62b1a6
-rig-warrior     291bdb0cc2fef90e6d9211239f8bab507dda5e2f9c93f6e28b6a88a579622cc5
-rig-knight     e4fbae153598e86413af35c9955dc990378e1ab0153deedffd446f4e3d0356f7
-rig-wolf        0c7cdbfbf51a01b11c237cdebc67629fd73e7e644b2ca984054bf52ef593086c
+warrior.glb    bbea5da27db4264e9309690d57e0f1bff1b5c572b97ce7c795c47dc3da93fb35
+knight.glb     d6b3215f29494b71fee894e8c61f227c32c637da52ae4eb5439ded09d1143a60
+wolf.glb       9dac9016998624e18e135b8e7060a50275810f567744a4e330d325b0f73c89bd
+pine.glb       3fbded6ce13584f8f55770121bdf7cf429d12811a655d7993f873264dedba531
+rock.glb       a3b5527b5572921e09aaca6037216e5177e856d77f229d86e80a707579586e22
+campfire.glb   4450c08c46eb594c0d130b02b77a6c6caa21ba0ebe87d0cc94c73b5e32fc59a3
+.blend         08768df5ce0f2a543ba724e81b43d8bb014a5e98fa9b0a45602dc4fbabe1aa0d
+preview.png    3d3ddb15313cdace25bb33da93ba6125cd241627580b203d081044339474bfb4
+rig-warrior    f51c5cf1fe068893e0db3b6c99df96ffab2e710f24dac94e718c08b984a017db
+rig-knight     360cc4c7a02b6c7aed0fea098f310fe7c9649d534ad2f72d6741e0ac045329b7
+rig-wolf       c539c0c469e2e562e77ee942bf70af0a7fb305b3db3cee1426af19332ea94026
 ```
 
 ## Контракт координат и иерархия узлов
@@ -229,7 +229,7 @@ Origin у земли.
 
 ## Исходник Blender
 
-`art-source/blender/north_tract_assets.blend` (3 172 765 Б) открывается как витрина:
+`art-source/blender/north_tract_assets.blend` (478 014 Б) открывается как витрина:
 
 - шесть исходных коллекций **`Warrior`**, **`Knight`**, **`Wolf`**, **`Pine`**, **`Rock`**,
   **`Campfire`** — в них настоящие объекты с корнями в `(0, 0, 0)`; они исключены из view layer,
@@ -255,7 +255,7 @@ Origin у земли.
 Из корня репозитория (PowerShell):
 
 ```powershell
-$blender = 'C:\Users\Курбатов\Tools\Blender-4.5.18\blender-4.5.18-windows-x64\blender.exe'
+$blender = 'C:\Users\Overlord\Tools\Blender-5.3.1\blender-5.3.1-windows-x64\blender.exe'
 & $blender --background --factory-startup --python art-source/blender/build_assets.py
 & $blender --background --factory-startup --python art-source/blender/verify_assets.py
 & $blender --background --factory-startup --python art-source/blender/render_preview.py
