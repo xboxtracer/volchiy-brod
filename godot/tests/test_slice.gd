@@ -312,8 +312,15 @@ func _check_skeletal_animation() -> void:
     _check(wolf_skeleton.get_bone_count() == 19 and wolf_skeleton.find_bone("tail.tip") >= 0,
         "волк: 19 костей, есть tail.tip")
 
-    var sword: MeshInstance3D = player.visual.find_child("Sword", true, false) as MeshInstance3D
-    _check(sword != null and sword.skin != null, "меч — скин на костях, а не статичный дочерний узел")
+    # Новый ГГ — многовидовая реконструкция TRELLIS.2 без оружия: проверяем, что
+    # тело реально скинено к костям, а узлов меча и SwordPivot в модели нет.
+    var hero_meshes: Array = player.visual.find_children("*", "MeshInstance3D", true, false)
+    var skinned: int = 0
+    for node in hero_meshes:
+        if (node as MeshInstance3D).skin != null:
+            skinned += 1
+    _check(skinned >= 1, "герой: тело скинено к костям (skin != null)")
+    _check(player.visual.find_child("Sword", true, false) == null, "герой без оружия: узла Sword в модели нет")
     _check(player.visual.find_child("SwordPivot", true, false) == null and not player.has_sword_pivot,
         "воин: прежней статичной SwordPivot в модели больше нет")
 
