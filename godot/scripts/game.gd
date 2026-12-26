@@ -39,16 +39,21 @@ const DEFAULT_SEED: int = 1337
 ## scenes/showcase.tscn. Волчьи ветки не удалены — только спрятаны за проверкой.
 @export var showcase_knights: bool = false
 ## Порядок и подписи моделей-кандидатов на полигоне (совпадает с tools/glb_stats).
+## Первые четыре — кандидаты рыцаря, приведённые к единым 2 м для честного сравнения
+## формы; последняя фигура — волк TRELLIS.2 в игровом размере (до кончиков ушей).
 const SHOWCASE_MODELS: Array[String] = [
     "res://assets/models/knight_trellis2.glb",
     "res://assets/models/knight_sf3d.glb",
     "res://assets/models/knight_triposr.glb",
     "res://assets/models/knight_blender.glb",
+    "res://assets/models/wolf_trellis2.glb",
 ]
 ## Подписи над фигурами (совпадают по порядку с SHOWCASE_MODELS).
-const SHOWCASE_LABELS: Array[String] = ["TRELLIS.2", "SF3D", "TripoSR", "Blender"]
-## Высота подписи над землёй: фигура ростом 2 м, подпись парит над шлемом.
-const SHOWCASE_LABEL_Y: float = 2.35
+const SHOWCASE_LABELS: Array[String] = ["TRELLIS.2", "SF3D", "TripoSR", "Blender", "Wolf TRELLIS.2"]
+## Ожидаемая высота каждой фигуры, м: рыцари выровнены по 2 м, волк — в игровом размере.
+const SHOWCASE_HEIGHTS: Array[float] = [2.0, 2.0, 2.0, 2.0, 0.935]
+## Зазор подписи над макушкой фигуры: текст парит над головой/шлемом.
+const SHOWCASE_LABEL_GAP: float = 0.35
 const SHOWCASE_START_Z: float = 12.0
 const SHOWCASE_SPACING_Z: float = 3.2
 
@@ -101,7 +106,7 @@ func _ready() -> void:
 
 func _start_status_text() -> String:
     if showcase_knights:
-        return "Полигон: обойдите модели рыцаря — TRELLIS.2, SF3D, TripoSR, Blender."
+        return "Полигон: обойдите модели — рыцари TRELLIS.2, SF3D, TripoSR, Blender и волк Wolf TRELLIS.2."
     return "Северный тракт. Волк ждёт впереди — ЛКМ или J для удара."
 
 
@@ -123,9 +128,9 @@ func _spawn_showcase_knights() -> void:
         var z: float = SHOWCASE_START_Z - float(i) * SHOWCASE_SPACING_Z
         var x: float = world.path_x(z)
         knight.position = Vector3(x, world.height_at(x, z), z)
-        knight.name = "Knight%d" % (i + 1)
+        knight.name = "Figure%d" % (i + 1)
         showcase.add_child(knight)
-        _add_showcase_label(knight, _showcase_label_text(i, path))
+        _add_showcase_label(knight, _showcase_label_text(i, path), _model_height(knight))
 
 
 ## Имя модели-кандидата для подписи: из SHOWCASE_LABELS, иначе из имени файла.
@@ -136,7 +141,7 @@ func _showcase_label_text(index: int, path: String) -> String:
 
 
 ## Подпись над фигурой: всегда развёрнутый к камере текст с обводкой.
-func _add_showcase_label(knight: Node3D, text: String) -> void:
+func _add_showcase_label(knight: Node3D, text: String, model_height: float) -> void:
     var label: Label3D = Label3D.new()
     label.name = "NameLabel"
     label.text = text
@@ -146,8 +151,27 @@ func _add_showcase_label(knight: Node3D, text: String) -> void:
     label.outline_size = 14
     label.modulate = Color(1.0, 0.95, 0.74, 1.0)
     label.outline_modulate = Color(0.05, 0.06, 0.08, 0.92)
-    label.position = Vector3(0.0, SHOWCASE_LABEL_Y, 0.0)
+    label.position = Vector3(0.0, model_height + SHOWCASE_LABEL_GAP, 0.0)
     knight.add_child(label)
+
+
+## Высота фигуры в её собственных координатах: по объединяющим AABB всех мешей.
+func _model_height(node: Node3D) -> float:
+    var top: float = 0.0
+    for mi in _find_meshes(node):
+        if mi.mesh == null:
+            continue
+        top = maxf(top, (mi.transform * mi.mesh.get_aabb()).end.y)
+    return top
+
+
+func _find_meshes(node: Node) -> Array[MeshInstance3D]:
+    var out: Array[MeshInstance3D] = []
+    if node is MeshInstance3D:
+        out.append(node)
+    for child in node.get_children():
+        out.append_array(_find_meshes(child))
+    return out
 
 
 func _setup_scene() -> void:

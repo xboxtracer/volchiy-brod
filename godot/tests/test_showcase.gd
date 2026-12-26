@@ -1,8 +1,8 @@
 extends SceneTree
-## Тест полигона с моделями-кандидатами рыцаря (headless).
-## Проверяет, что сцена showcase.tscn: волка не создаёт, выставляет модели
-## вдоль тропы, что каждая модель ростом ровно 2.0 м и не меньше 50 000
-## треугольников. Запуск:
+## Тест полигона с моделями-кандидатами (headless).
+## Проверяет, что сцена showcase.tscn: игрового волка не создаёт, выставляет модели
+## вдоль тропы, что каждая модель ростом, как задано (четыре рыцаря — ровно 2.0 м,
+## волк — в игровом размере 0.935 м), и не меньше 50 000 треугольников. Запуск:
 ## godot --headless --path godot --script res://tests/test_showcase.gd
 ## Реальные сохранения не читаются и не изменяются.
 
@@ -52,10 +52,16 @@ func _run() -> void:
     var models: Array[String] = GameScript.SHOWCASE_MODELS
     _check(models.size() >= 3, "задано не меньше трёх моделей-кандидатов (%d)" % models.size())
 
-    # 1. Каждая модель: грузится, ровно 2.0 м ростом, не меньше 50k треугольников.
+    # 1. Каждая модель: грузится, рост как задано, не меньше 50k треугольников.
     var heights: Array[float] = []
+    var expected_heights: Array[float] = []
     var tri_counts: Array[int] = []
-    for path in models:
+    for i in models.size():
+        var path: String = models[i]
+        var expected: float = HEIGHT
+        if i < GameScript.SHOWCASE_HEIGHTS.size():
+            expected = GameScript.SHOWCASE_HEIGHTS[i]
+        expected_heights.append(expected)
         _check(ResourceLoader.exists(path), "модель существует: " + path)
         if not ResourceLoader.exists(path):
             continue
@@ -87,20 +93,26 @@ func _run() -> void:
         heights.append(bounds.size.y)
         tri_counts.append(tris)
         _check(tris >= MIN_TRIS, "%s: треугольников %d >= %d" % [name, tris, MIN_TRIS])
-        _check(absf(bounds.size.y - HEIGHT) <= HEIGHT_TOL,
-                "%s: высота %.3f м ≈ %.1f" % [name, bounds.size.y, HEIGHT])
+        _check(absf(bounds.size.y - expected) <= HEIGHT_TOL,
+                "%s: высота %.3f м ≈ %.3f" % [name, bounds.size.y, expected])
 
-    # 2. Одинаковая высота: разброс по всем моделям в пределах допуска.
-    if heights.size() >= 2:
-        var lo: float = heights[0]
-        var hi: float = heights[0]
-        for h in heights:
+    # 2. Рыцари одной высоты (для честного сравнения формы): разброс в допуске.
+    _check(GameScript.SHOWCASE_HEIGHTS.size() == models.size(),
+            "задана высота для каждой фигуры: %d" % GameScript.SHOWCASE_HEIGHTS.size())
+    var knight_heights: Array[float] = []
+    for i in heights.size():
+        if i < expected_heights.size() and absf(expected_heights[i] - HEIGHT) <= HEIGHT_TOL:
+            knight_heights.append(heights[i])
+    if knight_heights.size() >= 2:
+        var lo: float = knight_heights[0]
+        var hi: float = knight_heights[0]
+        for h in knight_heights:
             lo = minf(lo, h)
             hi = maxf(hi, h)
         _check(hi - lo <= HEIGHT_TOL,
-                "модели одинаковой высоты: разброс %.4f м <= %.2f" % [hi - lo, HEIGHT_TOL])
+                "рыцари одинаковой высоты: разброс %.4f м <= %.2f" % [hi - lo, HEIGHT_TOL])
 
-    # 3. Сцена полигона: волка нет, рыцари выставлены вдоль тропы.
+    # 3. Сцена полигона: игрового волка нет, фигуры выставлены вдоль тропы.
     var packed_scene: PackedScene = load("res://scenes/showcase.tscn")
     _check(packed_scene != null, "showcase.tscn загружается")
     if packed_scene == null:
@@ -115,7 +127,7 @@ func _run() -> void:
     await process_frame
 
     _check(game.showcase_knights, "в сцене включён режим полигона")
-    _check(game.wolf == null, "волк на полигоне не создан")
+    _check(game.wolf == null, "игровой волк на полигоне не создан (волк стоит фигурой)")
     var showcase: Node = game.get_node_or_null("KnightShowcase")
     _check(showcase != null, "группа KnightShowcase создана")
     if showcase != null:
