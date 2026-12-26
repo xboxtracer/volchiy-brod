@@ -121,10 +121,18 @@ func _run() -> void:
     if showcase != null:
         _check(showcase.get_child_count() == models.size(),
                 "выставлено моделей: %d" % showcase.get_child_count())
-        for child in showcase.get_children():
+        _check(GameScript.SHOWCASE_LABELS.size() == models.size(),
+                "задано подписей: %d" % GameScript.SHOWCASE_LABELS.size())
+        for i in showcase.get_child_count():
+            var child: Node = showcase.get_child(i)
             var pos: Vector3 = child.global_position
             _check(absf(child.global_position.y - float(game.world.height_at(pos.x, pos.z))) < 0.05,
                     "%s стоит на земле" % child.name)
+            var label: Label3D = _find_label(child)
+            _check(label != null, "%s подписан" % child.name)
+            if label != null and i < GameScript.SHOWCASE_LABELS.size():
+                _check(label.text == GameScript.SHOWCASE_LABELS[i],
+                        "%s: подпись «%s»" % [child.name, label.text])
 
     # 4. Панель состояния на полигоне: строка волка спрятана (волка ведь нет).
     var hud: Node = game.hud
@@ -146,3 +154,10 @@ func _find_meshes(node: Node) -> Array[MeshInstance3D]:
     for child in node.get_children():
         out.append_array(_find_meshes(child))
     return out
+
+
+func _find_label(node: Node) -> Label3D:
+    for child in node.get_children():
+        if child is Label3D:
+            return child
+    return null

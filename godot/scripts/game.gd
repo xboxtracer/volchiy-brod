@@ -45,6 +45,10 @@ const SHOWCASE_MODELS: Array[String] = [
     "res://assets/models/knight_triposr.glb",
     "res://assets/models/knight_blender.glb",
 ]
+## Подписи над фигурами (совпадают по порядку с SHOWCASE_MODELS).
+const SHOWCASE_LABELS: Array[String] = ["TRELLIS.2", "SF3D", "TripoSR", "Blender"]
+## Высота подписи над землёй: фигура ростом 2 м, подпись парит над шлемом.
+const SHOWCASE_LABEL_Y: float = 2.35
 const SHOWCASE_START_Z: float = 12.0
 const SHOWCASE_SPACING_Z: float = 3.2
 
@@ -121,6 +125,29 @@ func _spawn_showcase_knights() -> void:
         knight.position = Vector3(x, world.height_at(x, z), z)
         knight.name = "Knight%d" % (i + 1)
         showcase.add_child(knight)
+        _add_showcase_label(knight, _showcase_label_text(i, path))
+
+
+## Имя модели-кандидата для подписи: из SHOWCASE_LABELS, иначе из имени файла.
+func _showcase_label_text(index: int, path: String) -> String:
+    if index < SHOWCASE_LABELS.size():
+        return SHOWCASE_LABELS[index]
+    return path.get_file().get_basename()
+
+
+## Подпись над фигурой: всегда развёрнутый к камере текст с обводкой.
+func _add_showcase_label(knight: Node3D, text: String) -> void:
+    var label: Label3D = Label3D.new()
+    label.name = "NameLabel"
+    label.text = text
+    label.billboard = BaseMaterial3D.BILLBOARD_ENABLED
+    label.font_size = 64
+    label.pixel_size = 0.006
+    label.outline_size = 14
+    label.modulate = Color(1.0, 0.95, 0.74, 1.0)
+    label.outline_modulate = Color(0.05, 0.06, 0.08, 0.92)
+    label.position = Vector3(0.0, SHOWCASE_LABEL_Y, 0.0)
+    knight.add_child(label)
 
 
 func _setup_scene() -> void:
