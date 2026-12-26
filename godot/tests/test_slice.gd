@@ -195,15 +195,25 @@ func _check_structure() -> void:
     _check(world.sun != null and world.sun.visible and world.sun.light_energy > 0.0 and world.sun.shadow_enabled, "солнце светит и отбрасывает тени")
     _check(world.fire_light != null and world.fire_light.visible and world.fire_light.light_energy > 0.0, "костёр освещает поляну")
 
-    _check(String(world.model_sources.get("pine", "")) == "glb", "ели загружены из pine.glb (source=%s)" % str(world.model_sources.get("pine", "")))
+    _check(String(world.model_sources.get("fir", "")) == "glb", "ели загружены из fir.glb (source=%s)" % str(world.model_sources.get("fir", "")))
     _check(String(world.model_sources.get("rock", "")) == "glb", "валуны загружены из rock.glb (source=%s)" % str(world.model_sources.get("rock", "")))
     _check(String(world.model_sources.get("campfire", "")) == "glb", "костёр загружен из campfire.glb (source=%s)" % str(world.model_sources.get("campfire", "")))
-    _check(world.pine_instances.size() >= 20, "елей на чанке: %d" % world.pine_instances.size())
+    _check(world.fir_instances.size() >= 20, "елей на чанке: %d" % world.fir_instances.size())
     _check(world.rock_instances.size() >= 8, "валунов на чанке: %d" % world.rock_instances.size())
-    if not world.pine_instances.is_empty():
-        var pine = world.pine_instances[0]
-        _check(String(pine.name) == "Pine", "корень ели называется Pine")
-        _check(pine.scene_file_path.ends_with("pine.glb"), "экземпляр ели — сцена pine.glb")
+    if not world.fir_instances.is_empty():
+        var fir = world.fir_instances[0]
+        _check(String(fir.name) == "Fir", "корень ели называется Fir")
+        _check(fir.scene_file_path.ends_with("fir.glb"), "экземпляр ели — сцена fir.glb")
+        var fir_tris: int = 0
+        var fir_top: float = 0.0
+        for node in fir.find_children("*", "MeshInstance3D", true, false):
+            var mi := node as MeshInstance3D
+            if mi == null or mi.mesh == null:
+                continue
+            fir_tris += mi.mesh.get_faces().size() / 3
+            fir_top = maxf(fir_top, (mi.transform * mi.mesh.get_aabb()).end.y)
+        _check(fir_tris >= 4000, "ель TRELLIS.2: треугольников %d >= 4000" % fir_tris)
+        _check(fir_top > 5.5 and fir_top < 7.5, "ель ростом %.2f м в игровом масштабе" % fir_top)
     if not world.rock_instances.is_empty():
         var rock = world.rock_instances[0]
         _check(String(rock.name) == "Rock", "корень валуна называется Rock")

@@ -1,0 +1,70 @@
+{
+  "ok": true,
+  "errors": [],
+  "timestamp": "2026-12-26T12:32:25Z",
+  "engine_version": "4.8-stable (official)",
+  "os": "Windows",
+  "renderer": "gl_compatibility",
+  "current_method": "gl_compatibility",
+  "rendering_driver": "opengl3",
+  "adapter_name": "NVIDIA GeForce RTX 3080",
+  "adapter_vendor": "NVIDIA",
+  "window": {
+    "width": 1600,
+    "height": 900
+  },
+  "window_requested": {
+    "width": 1600,
+    "height": 900
+  },
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "quality": "high",
+  "quality_preset": {
+    "title": "Высокая",
+    "note": "MSAA 2×, тени 4096, 4 каскада, 96 м, дальность 230 м. Для дискретной видеокарты; на HD 620 не включать.",
+    "render_scale": 1.0,
+    "msaa": "2x",
+    "shadow_atlas": 4096,
+    "shadow_splits": 4,
+    "shadow_max_distance": 96.0,
+    "shadow_split_1": 0.12,
+    "shadow_split_2": 0.32,
+    "shadow_split_3": 0.62,
+    "fog_density": 0.009,
+    "camera_far": 230.0
+  },
+  "viewport_scaling_3d": 1.0,
+  "viewport_msaa_3d": 1,
+  "screenshot": {
+    "path": "C:\\Users\\Overlord\\AppData\\Local\\Temp\\opencode\\fir-bench.png",
+    "width": 1600,
+    "height": 900,
+    "actual_viewport_size": [
+      1600,
+      900
+    ],
+    "resized": false
+  },
+  "vsync_disabled": true,
+  "warmup_seconds": 2.0,
+  "warmup_frames": 1273,
+  "requested_seconds": 10.0,
+  "scenario": "автономный: сближение с волком, орбита камеры, удары; после победы/гибели — новый поход",
+  "low_1pct_definition": "средний FPS по самым медленным 1% кадров: 1000 * n / сумма их мс",
+  "p95_definition": "95-й процентиль времени кадра (ближайший ранг)",
+  "frames": 7083,
+  "duration_seconds": 10.000546,
+  "avg_fps": 708.261328931441,
+  "avg_frame_ms": 1.41190823097558,
+  "low_1pct_fps": 437.038378213013,
+  "low_1pct_frames": 70,
+  "p95_frame_ms": 1.866,
+  "p99_frame_ms": 2.121,
+  "median_frame_ms": 1.321,
+  "max_frame_ms": 4.962,
+  "min_frame_ms": 0.964,
+  "measured_duration_seconds": 10.000546
+}

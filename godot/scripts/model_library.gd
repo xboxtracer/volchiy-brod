@@ -1,13 +1,14 @@
 extends RefCounted
 ## Загрузка согласованных GLB-моделей и простые запасные силуэты.
 ##
-## Модели создаёт отдельный субагент: assets/models/{pine,rock,campfire,warrior,wolf}.glb.
+## Модели создаёт отдельный субагент: assets/models/{fir,rock,campfire,warrior,wolf}.glb.
+## Деревья — ель TRELLIS.2 (по пайплайну проекта); сосновые pine*.glb больше не используются.
 ## Пока файла нет (или он не импортирован), игра не падает, а показывает
 ## примитивный силуэт и сообщает source == "fallback". После слияния godot-art
 ## и импорта должны использоваться все GLB: source == "glb".
 
 const MODELS: Dictionary = {
-    "pine": "res://assets/models/pine.glb",
+    "fir": "res://assets/models/fir.glb",
     "rock": "res://assets/models/rock.glb",
     "campfire": "res://assets/models/campfire.glb",
     "warrior": "res://assets/models/warrior.glb",
@@ -15,9 +16,9 @@ const MODELS: Dictionary = {
 }
 
 ## glTF-сцены из Blender приходят с общим корнем NorthTractAssets. Для игры
-## приводим имя корня к контрактному имени ассета (Pine, Rock, ...).
+## приводим имя корня к контрактному имени ассета (Fir, Rock, ...).
 const ROOT_NAMES: Dictionary = {
-    "pine": "Pine",
+    "fir": "Fir",
     "rock": "Rock",
     "campfire": "Campfire",
     "warrior": "Warrior",
@@ -110,8 +111,8 @@ static func _cylinder(top_radius: float, bottom_radius: float, height: float, se
 ## Запасные силуэты, только если GLB ещё не импортирован.
 static func make_fallback(kind: String) -> Node3D:
     match kind:
-        "pine":
-            return _fallback_pine()
+        "fir":
+            return _fallback_fir()
         "rock":
             return _fallback_rock()
         "campfire":
@@ -126,9 +127,9 @@ static func make_fallback(kind: String) -> Node3D:
             return empty
 
 
-static func _fallback_pine() -> Node3D:
+static func _fallback_fir() -> Node3D:
     var root: Node3D = Node3D.new()
-    root.name = "Pine"
+    root.name = "Fir"
     _add_part(root, "Trunk", _cylinder(0.14, 0.24, 5.0, 6), Vector3(0.0, 2.5, 0.0), Color(0.24, 0.18, 0.13))
     _add_part(root, "CrownLow", _cylinder(0.0, 1.55, 2.4, 7), Vector3(0.0, 3.3, 0.0), Color(0.13, 0.22, 0.19))
     _add_part(root, "CrownMid", _cylinder(0.0, 1.2, 2.2, 7), Vector3(0.0, 4.5, 0.0), Color(0.15, 0.25, 0.21))

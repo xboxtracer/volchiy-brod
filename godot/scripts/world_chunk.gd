@@ -13,13 +13,13 @@ const Quality = preload("res://scripts/quality.gd")
 const HALF_EXTENT: float = WC.HALF_EXTENT
 const WALK_LIMIT: float = WC.WALK_LIMIT
 const GRID_CELLS: int = 96
-const PINE_COUNT: int = 38
+const FIR_COUNT: int = 38
 const ROCK_COUNT: int = 16
-const PINE_SPACING: float = 2.5
+const FIR_SPACING: float = 2.5
 const ROCK_SPACING: float = 1.8
-const PINE_MIN_OFFSET: float = WC.PATH_CLEAR_RADIUS
-const PINE_SCALE_MIN: float = 0.82
-const PINE_SCALE_MAX: float = 1.28
+const FIR_MIN_OFFSET: float = WC.PATH_CLEAR_RADIUS
+const FIR_SCALE_MIN: float = 0.82
+const FIR_SCALE_MAX: float = 1.28
 const ROCK_SCALE_MIN: float = 0.55
 const ROCK_SCALE_MAX: float = 1.35
 const HIGH_GRASS_COUNT: int = 620
@@ -43,9 +43,9 @@ var seed_value: int = 1337
 var quality_id: String = Quality.DEFAULT_PRESET
 ## (x, z, радиус) круговых препятствий для актёров.
 var obstacles: Array[Vector3] = []
-## "pine"/"rock"/"campfire" → "glb" | "fallback" | "none".
+## "fir"/"rock"/"campfire" → "glb" | "fallback" | "none".
 var model_sources: Dictionary = {}
-var pine_instances: Array[Node3D] = []
+var fir_instances: Array[Node3D] = []
 var rock_instances: Array[Node3D] = []
 var foliage_instances: Array[MultiMeshInstance3D] = []
 var detail_model_sources: Dictionary = {}
@@ -130,7 +130,7 @@ func rebuild() -> void:
         remove_child(child)
         child.queue_free()
     obstacles.clear()
-    pine_instances.clear()
+    fir_instances.clear()
     rock_instances.clear()
     foliage_instances.clear()
     detail_model_sources.clear()
@@ -430,34 +430,34 @@ func _build_forest() -> void:
     add_child(forest)
     var placed: Array = []
     var attempts: int = 0
-    while pine_instances.size() < PINE_COUNT and attempts < PINE_COUNT * 60:
+    while fir_instances.size() < FIR_COUNT and attempts < FIR_COUNT * 60:
         attempts += 1
         var x: float = rng.randf_range(-WALK_LIMIT + 0.6, WALK_LIMIT - 0.6)
         var z: float = rng.randf_range(-WALK_LIMIT + 0.6, WALK_LIMIT - 0.6)
         var point: Vector2 = Vector2(x, z)
-        if absf(x - path_x(z)) < PINE_MIN_OFFSET:
+        if absf(x - path_x(z)) < FIR_MIN_OFFSET:
             continue
         if point.distance_to(_player_start_xz()) < 4.5:
             continue
         if point.distance_to(_campfire_xz()) < 3.2:
             continue
-        if _too_close(placed, point, PINE_SPACING):
+        if _too_close(placed, point, FIR_SPACING):
             continue
         if _slope_at(x, z) > 0.55:
             continue
-        var scale_factor: float = rng.randf_range(PINE_SCALE_MIN, PINE_SCALE_MAX)
-        var made: Dictionary = ModelLibrary.create_model("pine")
-        var pine: Node3D = made["node"]
-        pine.position = Vector3(x, height_at(x, z), z)
-        pine.rotation.y = rng.randf_range(0.0, TAU)
-        pine.scale = Vector3.ONE * scale_factor
-        forest.add_child(pine)
-        pine_instances.append(pine)
+        var scale_factor: float = rng.randf_range(FIR_SCALE_MIN, FIR_SCALE_MAX)
+        var made: Dictionary = ModelLibrary.create_model("fir")
+        var fir: Node3D = made["node"]
+        fir.position = Vector3(x, height_at(x, z), z)
+        fir.rotation.y = rng.randf_range(0.0, TAU)
+        fir.scale = Vector3.ONE * scale_factor
+        forest.add_child(fir)
+        fir_instances.append(fir)
         placed.append(point)
         obstacles.append(Vector3(x, z, 0.34 * scale_factor))
-        _record_source("pine", made["source"])
-    if not model_sources.has("pine"):
-        model_sources["pine"] = "none"
+        _record_source("fir", made["source"])
+    if not model_sources.has("fir"):
+        model_sources["fir"] = "none"
 
     var rocks: Node3D = Node3D.new()
     rocks.name = "Rocks"
@@ -582,19 +582,19 @@ func _build_high_foliage() -> void:
 
 func _build_high_detail_models() -> void:
     var library: Array[Array] = [
-        ["res://assets/models/pine.glb", "res://assets/high/pine_variant1.glb", "res://assets/high/pine_variant2.glb"],
+        ["res://assets/high/fir_variant1.glb", "res://assets/high/fir_variant2.glb", "res://assets/models/fir.glb"],
         ["res://assets/models/rock.glb", "res://assets/high/rock_variant1.glb", "res://assets/high/rock_variant2.glb"],
     ]
     var containers: Array[Node3D] = []
-    for name in ["HighPines", "HighRocks"]:
+    for name in ["HighFirs", "HighRocks"]:
         var container := Node3D.new()
         container.name = name
         add_child(container)
         containers.append(container)
     var rng := RandomNumberGenerator.new()
     rng.seed = seed_value * 130363 + 8191
-    detail_model_sources = {"pine": [], "rock": []}
-    _place_detail_family(containers[0], library[0], "pine", HIGH_TREE_COUNT, 4.8, 2.3, rng)
+    detail_model_sources = {"fir": [], "rock": []}
+    _place_detail_family(containers[0], library[0], "fir", HIGH_TREE_COUNT, 4.8, 2.3, rng)
     _place_detail_family(containers[1], library[1], "rock", HIGH_ROCK_COUNT, 2.8, 1.1, rng)
 
 
@@ -619,11 +619,11 @@ func _place_detail_family(parent: Node3D, paths: Array, kind: String, count: int
         if absf(path_side) < path_clear or signf(path_side) != (-1.0 if side == 0 else 1.0): continue
         if point.distance_to(_player_start_xz()) < 10.0 or point.distance_to(_wolf_start_xz()) < 7.0 or point.distance_to(_campfire_xz()) < 7.0:
             continue
-        if _slope_at(x, z) > (0.55 if kind == "pine" else 0.65) or _too_close(placed, point, spacing):
+        if _slope_at(x, z) > (0.55 if kind == "fir" else 0.65) or _too_close(placed, point, spacing):
             continue
         var variant := rng.randi_range(0, scenes.size()-1)
         var model := scenes[variant].instantiate() as Node3D
-        var scale_factor := rng.randf_range(0.84, 1.04) if kind == "pine" else rng.randf_range(0.68, 1.05)
+        var scale_factor := rng.randf_range(0.84, 1.04) if kind == "fir" else rng.randf_range(0.68, 1.05)
         model.position = Vector3(x, height_at(x, z), z)
         model.rotation.y = rng.randf_range(0, TAU)
         model.scale = Vector3.ONE * scale_factor

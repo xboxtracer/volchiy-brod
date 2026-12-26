@@ -395,6 +395,24 @@ headless-проверки: 749 проверок, 0 провалов; визуа�
 [замах воина](images/godot-anim-warrior-swing.png), [мёртвый волк](images/godot-anim-wolf-death.png);
 позы рига отдельно — [воин](images/rig-preview-warrior.png), [волк](images/rig-preview-wolf.png).
 
+### Ель TRELLIS.2: замена процедурных сосен
+
+Второе дерево по пайплайну проекта после волка. Локальная Qwen-Image 2.1 turbo → образ и четыре
+ракурса → TRELLIS.2 (нативные ноды ComfyUI, int8) → нормализация и ужатие в Blender
+(`D:\ai\fir_game.py`), исходный меш 699 934 треуг. Итог — три статических ассета: `fir.glb`
+(5 000 треуг., 6,35 м) в массовый лес и `high/fir_variant{1,2}.glb` (по 25 000 треуг.,
+6,50/6,80 м) в ближнюю HIGH-группу; PBR-карты 512². По решению пользователя ель заменила
+процедурные сосны: `world_chunk.gd` строит `fir` (`FIR_COUNT` = 38) и `HighFirs`, в
+`model_library.gd` ключ `fir` и корень `Fir`. `pine*.glb` остаются в `art-source`/`godot/assets`
+как исходник эпохи среза и игровым кодом не загружаются. `run/main_scene` возвращён на `main.tscn`
+(полигон `showcase.tscn` доступен как отдельная сцена).
+
+Проверки: `test_slice` — 182 (источник `fir` == `glb`, корень `Fir`, ≥ 20 елей, ≥ 4000 треуг. и
+высота 5,5–7,5 м), `test_quality` — три варианта елей и камней; все семь наборов — **858
+проверок, 0 провалов**. Кадры мира (medium / high / крупный план) и benchmark —
+[evidence/3080/stage-fir/](evidence/3080/stage-fir/); превью модели —
+[5k](images/fir-trellis2-5k.png), [25k](images/fir-trellis2-25k.png), [в игре](images/fir-world.png).
+
 ## Ограничения и следующие шаги
 
 - Полного переноса нет; браузерная версия остаётся основной.
@@ -423,6 +441,10 @@ headless-проверки: 749 проверок, 0 провалов; визуа�
   [images/godot-anim-wolf-death.png](images/godot-anim-wolf-death.png),
   [images/rig-preview-warrior.png](images/rig-preview-warrior.png),
   [images/rig-preview-wolf.png](images/rig-preview-wolf.png) — скелетные анимации (этап 2.3).
+- [images/fir-trellis2-5k.png](images/fir-trellis2-5k.png),
+  [images/fir-trellis2-25k.png](images/fir-trellis2-25k.png),
+  [images/fir-world.png](images/fir-world.png) — ель TRELLIS.2 (модель и вид в игре);
+  [evidence/3080/stage-fir/](evidence/3080/stage-fir/) — кадры мира и benchmark.
 - [evidence/godot-benchmark.json](evidence/godot-benchmark.json), [PNG](evidence/godot-benchmark.png).
 - [evidence/godot-quality-low-hd620.json](evidence/godot-quality-low-hd620.json),
   [evidence/godot-quality-high-hd620.json](evidence/godot-quality-high-hd620.json).
