@@ -102,6 +102,57 @@ SPECS = {
         "size": {"x": (1.0, 1.3), "y": (1.78, 1.92), "z": (0.75, 1.05)},
         "mesh_tris": {"WarriorBody": (2500, 3800), "Sword": (250, 600)},
     },
+    "knight": {
+        "filename": "knight.glb",
+        "rigged": True,
+        # Root, armature, body, the sword skinned to hand.R and the 17 joints.
+        "parents": {
+            "Knight": None,
+            "KnightSkeleton": "Knight",
+            "KnightBody": "KnightSkeleton",
+            "KnightSword": "KnightSkeleton",
+            "hips": "KnightSkeleton",
+            "spine": "hips",
+            "chest": "spine",
+            "neck": "chest",
+            "head": "neck",
+            "upperarm.L": "chest",
+            "forearm.L": "upperarm.L",
+            "hand.L": "forearm.L",
+            "upperarm.R": "chest",
+            "forearm.R": "upperarm.R",
+            "hand.R": "forearm.R",
+            "thigh.L": "hips",
+            "shin.L": "thigh.L",
+            "foot.L": "shin.L",
+            "thigh.R": "hips",
+            "shin.R": "thigh.R",
+            "foot.R": "shin.R",
+        },
+        "joints": [
+            "hips", "spine", "chest", "neck", "head",
+            "upperarm.L", "forearm.L", "hand.L",
+            "upperarm.R", "forearm.R", "hand.R",
+            "thigh.L", "shin.L", "foot.L",
+            "thigh.R", "shin.R", "foot.R",
+        ],
+        # the knight's cut is slower than the warrior's: 24 frames = 0.8 s
+        "clips": {
+            "Idle": (2.0, 0.02), "Walk": (0.8, 0.02), "Run": (0.5333, 0.02),
+            "Attack": (0.8, 0.02), "Hurt": (0.4, 0.02), "Death": (1.5, 0.02),
+        },
+        "objects": {"Knight": None, "KnightSkeleton": "Knight", "KnightBody": "KnightSkeleton",
+                    "KnightSword": "KnightSkeleton"},
+        "identity_nodes": ["Knight", "KnightSkeleton", "KnightBody", "KnightSword"],
+        "armature": ("KnightSkeleton", "Knight"),
+        # the longsword is rigidly weighted to this joint of the right hand
+        "rigid": ("KnightSword", "hand.R"),
+        "meshes": {"KnightBody", "KnightSword"},
+        "tris": (3300, 5300),
+        "material_count": 10,
+        "size": {"x": (1.00, 1.28), "y": (2.05, 2.32), "z": (0.85, 1.15)},
+        "mesh_tris": {"KnightBody": (3000, 4400), "KnightSword": (420, 700)},
+    },
     "wolf": {
         "filename": "wolf.glb",
         "rigged": True,
@@ -763,7 +814,7 @@ def check_blend():
     check(BLEND.stat().st_size < 15 * 1024 * 1024, "blend file is >= 15 MB")
     bpy.ops.wm.open_mainfile(filepath=str(BLEND))
     coll_names = sorted(c.name for c in bpy.data.collections)
-    check(coll_names == sorted(["Warrior", "Wolf", "Pine", "Rock", "Campfire", "Showcase"]),
+    check(coll_names == sorted(["Warrior", "Knight", "Wolf", "Pine", "Rock", "Campfire", "Showcase"]),
           f"blend collections: {coll_names}")
     sfx = {}
     for key, spec in SPECS.items():
@@ -810,16 +861,18 @@ def check_blend():
                             and mesh.vertex_groups[v.groups[0].group].name == bone_name
                             for v in mesh.data.vertices)
                 check(rigid, f"blend: {mesh_name} is not rigidly weighted to {bone_name}")
-    rigged_clips = sorted({c for spec in SPECS.values() if spec["rigged"] for c in spec["clips"]})
+    rigged = [spec for spec in SPECS.values() if spec["rigged"]]
+    rigged_clips = sorted({c for spec in rigged for c in spec["clips"]})
     action_names = sorted(a.name for a in bpy.data.actions)
-    check(len(action_names) == 2 * len(rigged_clips),
-          f"blend: {len(action_names)} actions, expected {2 * len(rigged_clips)}")
+    check(len(action_names) == len(rigged) * len(rigged_clips),
+          f"blend: {len(action_names)} actions, expected {len(rigged) * len(rigged_clips)}")
     for clip in rigged_clips:
-        check(sum(1 for n in action_names if n == clip or n.startswith(clip + ".")) == 2,
-              f"blend: expected two {clip} actions, got {[n for n in action_names if n.startswith(clip)]}")
+        check(sum(1 for n in action_names if n == clip or n.startswith(clip + ".")) == len(rigged),
+              f"blend: expected {len(rigged)} {clip} actions, got {[n for n in action_names if n.startswith(clip)]}")
     showcase = bpy.data.collections.get("Showcase")
     instances = [o for o in (showcase.objects if showcase else []) if o.instance_type == "COLLECTION"]
-    check(len(instances) == 5, f"blend: Showcase has {len(instances)} collection instances, expected 5")
+    check(len(instances) == len(rigged) + 3,
+          f"blend: Showcase has {len(instances)} collection instances, expected {len(rigged) + 3}")
     root_names = {[n for n, p in spec["parents"].items() if p is None][0] for spec in SPECS.values()}
     check(all(o.instance_collection and o.instance_collection.name in root_names for o in instances),
           "blend: Showcase instance without an asset collection")

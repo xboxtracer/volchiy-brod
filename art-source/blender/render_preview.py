@@ -33,25 +33,25 @@ MODEL_DIR = ROOT / "godot" / "assets" / "models"
 OUT_PATH = ROOT / "docs" / "images" / "blender-assets-preview.png"
 
 # ---- sheet layout (pixels) -------------------------------------------------
-SHEET_W, SHEET_H = 1600, 900
+SHEET_W, SHEET_H = 1600, 1080
 HEADER_H = 90
 ACCENT_H = 3
 FOOTER_H = 30
 FOOTER_Y = SHEET_H - FOOTER_H
 CONTENT_TOP = 108
-CONTENT_BOTTOM = 858
+CONTENT_BOTTOM = 1020
 MARGIN = 28
 GAP = 16
 CAPTION_H = 58
 
-TILE_W = 452                       # left column (Pine), full content height
-TILE_H = CONTENT_BOTTOM - CONTENT_TOP      # 750
-RTILE_W = (SHEET_W - 2 * MARGIN - TILE_W - GAP - GAP) // 2   # 528
-RTILE_H = (TILE_H - GAP) // 2                                # 367
-RCOL0 = MARGIN + TILE_W + GAP
-RCOL1 = RCOL0 + RTILE_W + GAP
-RROW0 = CONTENT_TOP
-RROW1 = CONTENT_TOP + RTILE_H + GAP
+# uniform 3 x 2 grid: one tile per asset
+TILE_W = (SHEET_W - 2 * MARGIN - 2 * GAP) // 3      # 504
+TILE_H = (CONTENT_BOTTOM - CONTENT_TOP - GAP) // 2  # 448
+COL0 = MARGIN
+COL1 = COL0 + TILE_W + GAP
+COL2 = COL1 + TILE_W + GAP
+ROW0 = CONTENT_TOP
+ROW1 = ROW0 + TILE_H + GAP
 
 INK = "#EFE6D1"
 MUTED = "#A6B3B7"
@@ -352,32 +352,38 @@ TILES = [
     {
         "key": "warrior", "glb": "warrior.glb", "number": "01", "title": "WARRIOR",
         "stats": "1.85 m tall  ·  3,762 tris  ·  4 nodes  ·  14 materials",
-        "x": RCOL0, "y": RROW0, "w": RTILE_W, "h": RTILE_H,
+        "x": COL0, "y": ROW0, "w": TILE_W, "h": TILE_H,
         "cam": (-2.4, -5.2, 2.25), "target": (0.0, 0.0, 0.94), "ortho": 2.30, "dais": 1.05,
     },
     {
         "key": "wolf", "glb": "wolf.glb", "number": "02", "title": "WOLF",
         "stats": "1.63 m long  ·  0.94 m high (ears)  ·  1,608 tris  ·  2 nodes",
-        "x": RCOL1, "y": RROW0, "w": RTILE_W, "h": RTILE_H,
+        "x": COL1, "y": ROW0, "w": TILE_W, "h": TILE_H,
         "cam": (-2.7, -3.4, 1.65), "target": (0.0, 0.0, 0.46), "ortho": 1.70, "dais": 1.12,
     },
     {
         "key": "pine", "glb": "pine.glb", "number": "03", "title": "PINE",
         "stats": "6.00 m tall  ·  2.77 m wide  ·  658 tris  ·  2 nodes",
-        "x": MARGIN, "y": CONTENT_TOP, "w": TILE_W, "h": TILE_H,
+        "x": COL2, "y": ROW0, "w": TILE_W, "h": TILE_H,
         "cam": (4.0, -9.5, 4.6), "target": (0.0, 0.0, 2.98), "ortho": 6.95, "dais": 2.00,
     },
     {
         "key": "rock", "glb": "rock.glb", "number": "04", "title": "ROCK",
         "stats": "1.61 m wide  ·  1.12 m high  ·  542 tris  ·  2 nodes",
-        "x": RCOL0, "y": RROW1, "w": RTILE_W, "h": RTILE_H,
+        "x": COL0, "y": ROW1, "w": TILE_W, "h": TILE_H,
         "cam": (-3.2, -4.4, 2.3), "target": (0.0, 0.0, 0.53), "ortho": 1.71, "dais": 1.22,
     },
     {
         "key": "campfire", "glb": "campfire.glb", "number": "05", "title": "CAMPFIRE",
         "stats": "0.98 m wide  ·  0.85 m high  ·  1,082 tris  ·  3 nodes",
-        "x": RCOL1, "y": RROW1, "w": RTILE_W, "h": RTILE_H,
+        "x": COL1, "y": ROW1, "w": TILE_W, "h": TILE_H,
         "cam": (-2.3, -3.8, 2.0), "target": (0.0, 0.0, 0.38), "ortho": 1.46, "dais": 0.76,
+    },
+    {
+        "key": "knight", "glb": "knight.glb", "number": "06", "title": "KNIGHT",
+        "stats": "2.02 m helm crest  ·  4,254 tris  ·  4 nodes  ·  10 materials",
+        "x": COL2, "y": ROW1, "w": TILE_W, "h": TILE_H,
+        "cam": (-2.6, -5.6, 2.45), "target": (0.0, 0.0, 1.05), "ortho": 2.50, "dais": 1.10,
     },
 ]
 

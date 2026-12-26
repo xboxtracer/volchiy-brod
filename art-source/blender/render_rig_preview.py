@@ -1,4 +1,4 @@
-"""Render the rigged warrior and wolf poses as two contact strips.
+"""Render the rigged warrior, knight and wolf poses as three contact strips.
 
 One Workbench render per character: six copies of the model, each frozen on one
 key pose of a different clip, so idle / walk / run / attack / hurt / death can
@@ -28,11 +28,15 @@ CAMERA_DISTANCE = 16.0
 WARRIOR_POSES = [
     ("Idle", 20), ("Walk", 0), ("Run", 8), ("Attack", 8), ("Hurt", 4), ("Death", 45),
 ]
+KNIGHT_POSES = [
+    ("Idle", 20), ("Walk", 0), ("Run", 8), ("Attack", 16), ("Hurt", 4), ("Death", 45),
+]
 WOLF_POSES = [
     ("Idle", 20), ("Walk", 0), ("Run", 8), ("Attack", 15), ("Hurt", 4), ("Death", 36),
 ]
 ROWS = [
     ("warrior", "Warrior", art.build_warrior, WARRIOR_POSES, 1.25, 7.5, 1.0),
+    ("knight", "Knight", art.build_knight, KNIGHT_POSES, 1.35, 8.0, 1.05),
     ("wolf", "Wolf", art.build_wolf, WOLF_POSES, 1.85, 9.3, 0.55),
 ]
 

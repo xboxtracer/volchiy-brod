@@ -1,19 +1,19 @@
 #!/usr/bin/env python3
-"""Build the five original low-poly assets for "Volchiy Brod - Severny Trakt".
+"""Build the six original low-poly assets for "Volchiy Brod - Severny Trakt".
 
 Run with Blender 4.5 LTS (headless):
 
     blender --background --factory-startup --python art-source/blender/build_assets.py
 
 The script is deterministic, uses no external assets and writes:
-    godot/assets/models/{warrior,wolf,pine,rock,campfire}.glb
+    godot/assets/models/{warrior,wolf,knight,pine,rock,campfire}.glb
     art-source/blender/north_tract_assets.blend
 
 Authoring convention (Blender): +Z is up, the asset faces -Y.
 glTF export converts this to the Godot convention: +Y is up, the asset faces +Z.
-All geometry below is authored directly in Blender metres; the exported node
-transforms are kept identity for roots, except for SwordPivot, which carries
-the resting rotation of the sword in the warrior's right hand.
+All geometry below is authored directly in Blender metres and the exported node
+transforms are kept identity for roots: the resting pose of every sword is baked
+into its vertices, so both blades follow the right hand rigidly.
 """
 
 import math
@@ -82,6 +82,15 @@ MATERIAL_SPECS = {
     "FlameRed":    dict(color="#C43A1E", rough=0.90, emission="#D8401F", emission_strength=1.0),
     "FlameOrange": dict(color="#F07A24", rough=0.90, emission="#F27A25", emission_strength=1.0),
     "FlameYellow": dict(color="#FFD35C", rough=0.90, emission="#FFD35C", emission_strength=1.0),
+    # knight
+    "GoldBright":  dict(color="#D9A93C", rough=0.26, metal=0.95),
+    "GoldMid":     dict(color="#B4862C", rough=0.34, metal=0.92),
+    "GoldDark":    dict(color="#7E5C1C", rough=0.46, metal=0.88),
+    "SilverLight": dict(color="#C9CFD4", rough=0.24, metal=0.92),
+    "SilverDark":  dict(color="#8E979E", rough=0.40, metal=0.85),
+    "ClothCream":  dict(color="#E2D9C4", rough=0.92),
+    "ClothCreamDark": dict(color="#B9AB8E", rough=0.92),
+    "GemRed":      dict(color="#8A1F24", rough=0.30),
 }
 
 MATS = {}
@@ -1303,6 +1312,327 @@ def build_campfire(coll):
 
 
 # ---------------------------------------------------------------------------
+# Asset 6: Knight (root Knight, KnightBody mesh, KnightSword skinned to hand.R)
+# ---------------------------------------------------------------------------
+#
+# The paladin of the reference sheet: bright gold plate over a pale surcoat, an
+# ornate crowned helm with a swept comb and a closed visor, and a long
+# ceremonial longsword. Same authoring convention as the warrior - metres,
+# +Z up, the model faces -Y, and the sword is rigidly skinned to hand.R.
+
+def _add_knight_cloak(b):
+    """Long cream cloak with a gold border, hanging from the shoulders."""
+    cols = [-1.0, -2.0 / 3.0, -1.0 / 3.0, 0.0, 1.0 / 3.0, 2.0 / 3.0, 1.0]
+    rows = [0.0, 0.22, 0.46, 0.70, 0.86, 1.0]
+    thick = 0.022
+    jmax = len(rows) - 1
+
+    def pt(i, j, outer):
+        t = cols[i]
+        s = rows[j]
+        x = t * (0.250 + 0.135 * s)
+        z = 1.520 - 1.335 * s - 0.014 * s * math.sin(t * 4.0)
+        fold = 0.032 * math.cos(t * math.pi * 3.0) + 0.010 * math.sin(t * math.pi * 5.0)
+        y = 0.135 + 0.215 * s + fold * s + (thick if outer else 0.0)
+        return Vector((x, y, z))
+
+    verts = []
+    faces = []
+    mats = []
+    outer_idx = {}
+    inner_idx = {}
+    for outer in (True, False):
+        for i in range(len(cols)):
+            for j in range(len(rows)):
+                idx = len(verts)
+                verts.append(pt(i, j, outer))
+                (outer_idx if outer else inner_idx)[(i, j)] = idx
+
+    def quad(a, c, d, e, mat):
+        faces.append((a, c, d, e))
+        mats.append(mat)
+
+    for i in range(len(cols) - 1):
+        for j in range(len(rows) - 1):
+            if j == jmax - 1:
+                mat = "GoldBright"
+            elif i in (1, 4):
+                mat = "ClothCreamDark"
+            else:
+                mat = "ClothCream"
+            quad(outer_idx[(i, j)], outer_idx[(i, j + 1)], outer_idx[(i + 1, j + 1)], outer_idx[(i + 1, j)], mat)
+            inner_mat = "GoldMid" if j == jmax - 1 else "ClothCreamDark"
+            quad(inner_idx[(i, j)], inner_idx[(i + 1, j)], inner_idx[(i + 1, j + 1)], inner_idx[(i, j + 1)], inner_mat)
+    imax = len(cols) - 1
+    for i in range(imax):
+        quad(outer_idx[(i, 0)], outer_idx[(i + 1, 0)], inner_idx[(i + 1, 0)], inner_idx[(i, 0)], "GoldMid")
+        quad(outer_idx[(i, jmax)], inner_idx[(i, jmax)], inner_idx[(i + 1, jmax)], outer_idx[(i + 1, jmax)], "GoldBright")
+    for j in range(jmax):
+        quad(outer_idx[(0, j)], inner_idx[(0, j)], inner_idx[(0, j + 1)], outer_idx[(0, j + 1)], "GoldMid")
+        quad(outer_idx[(imax, j)], outer_idx[(imax, j + 1)], inner_idx[(imax, j + 1)], inner_idx[(imax, j)], "GoldMid")
+    b.add(verts, faces, mats)
+
+
+def _add_knight_star(b, center, radius, length, mat_edge, mat_core):
+    """Small sunburst plate: six thin blades around a raised core."""
+    for k in range(6):
+        a = math.radians(k * 60.0)
+        add_box(b, center, (0.014, 0.014, length), mat_edge, rot=(0.0, a, 0.0), bevel=0.003)
+    add_ico(b, center, (radius, radius * 0.62, radius), mat_core, subdiv=1)
+
+
+def build_knight_geometry(b):
+    hips = {"L": Vector((0.118, 0.0, 1.005)), "R": Vector((-0.118, 0.0, 1.005))}
+    knees = {"L": Vector((0.152, -0.050, 0.575)), "R": Vector((-0.154, 0.020, 0.575))}
+    ankles = {"L": Vector((0.158, -0.072, 0.170)), "R": Vector((-0.160, 0.042, 0.170))}
+
+    # ---- legs: cuisses, poleyns, greaves and sabatons ----
+    for side, sx in (("L", 1), ("R", -1)):
+        b.chain = ["thigh." + side, "shin." + side, "foot." + side, "hips"]
+        hip, knee, ankle = hips[side], knees[side], ankles[side]
+        add_cyl(b, hip, hip.lerp(knee, 0.34), 0.106, 0.114, 8, "LeatherDark")
+        add_cyl(b, hip.lerp(knee, 0.08), knee, 0.116, 0.092, 8, "GoldMid")
+        cu = hip.lerp(knee, 0.52)
+        add_box(b, (cu.x + sx * 0.012, cu.y - 0.100, cu.z), (0.038, 0.034, 0.290), "GoldBright", bevel=0.008)
+        # poleyn (knee cop) with a small side fin
+        add_ico(b, knee + Vector((0.0, -0.062, 0.008)), (0.079, 0.070, 0.086), "GoldBright", subdiv=1)
+        add_box(b, knee + Vector((sx * 0.054, -0.072, 0.006)), (0.042, 0.072, 0.054), "GoldMid",
+                rot=(0, 0, math.radians(12 * sx)), bevel=0.010)
+        # greave with a shin ridge and two lames
+        add_cyl(b, knee, ankle, 0.084, 0.066, 8, "GoldBright")
+        shin = knee.lerp(ankle, 0.5)
+        add_box(b, (shin.x, shin.y - 0.082, shin.z), (0.032, 0.030, 0.235), "GoldMid", bevel=0.007)
+        for t in (0.30, 0.62):
+            p = knee.lerp(ankle, t)
+            add_cyl(b, p - Vector((0.0, 0.0, 0.020)), p + Vector((0.0, 0.0, 0.020)), 0.081, 0.078, 8, "GoldMid")
+        add_cyl(b, ankle + Vector((0, 0, -0.012)), ankle + Vector((0, 0, 0.058)), 0.078, 0.086, 8, "LeatherDark")
+        # sabaton: a gold foot plate with an overlapping lame and a pointed toe
+        fc = Vector((ankle.x + sx * 0.004, ankle.y - 0.054, 0.058))
+        rot = (0, 0, math.radians(7 * sx))
+        add_box(b, fc, (0.152, 0.300, 0.116), "GoldMid", rot=rot, bevel=0.026)
+        add_box(b, fc + Vector((0, 0, 0.060)), (0.134, 0.238, 0.052), "GoldBright", rot=rot, bevel=0.016)
+        add_pyramid(b, fc + Vector((0.0, -0.188, 0.0)), Vector((0.064, 0.0, 0.0)), Vector((0.0, 0.058, 0.0)),
+                    fc + Vector((0.0, -0.350, -0.010)), "GoldBright")
+        add_ico(b, fc + Vector((sx * 0.070, -0.052, 0.052)), (0.018, 0.016, 0.016), "GoldDark", subdiv=1)
+
+    # ---- fauld, tassets and the pale surcoat ----
+    b.chain = ["hips", "spine"]
+    fauld_rings = [
+        zring(0.945, 0.214, 0.174),
+        zring(0.988, 0.230, 0.186),
+        zring(1.032, 0.226, 0.180),
+        zring(1.072, 0.206, 0.164),
+    ]
+
+    def fauld_mat(c, n, f):
+        if abs(n.z) > 0.8:
+            return "GoldDark"
+        if c.z > 1.020:
+            return "GoldBright"
+        return "GoldMid"
+
+    add_loft(b, fauld_rings, 10, "GoldBright", mat_fn=fauld_mat, cap_start=True, cap_end=True)
+    for sx in (-1, 1):
+        tass = (math.radians(-6), 0, math.radians(-9 * sx))
+        add_box(b, (sx * 0.172, -0.112, 0.905), (0.112, 0.064, 0.188), "GoldBright", rot=tass, bevel=0.020)
+        add_box(b, (sx * 0.172, -0.126, 0.812), (0.094, 0.052, 0.078), "GoldMid", rot=tass, bevel=0.014)
+    add_box(b, (0.0, -0.196, 0.900), (0.158, 0.028, 0.410), "ClothCream", rot=(math.radians(-5), 0, 0), bevel=0.012)
+    add_box(b, (0.0, -0.216, 0.706), (0.166, 0.032, 0.042), "GoldBright", rot=(math.radians(-5), 0, 0), bevel=0.008)
+    add_box(b, (0.0, 0.196, 0.900), (0.158, 0.028, 0.410), "ClothCream", rot=(math.radians(5), 0, 0), bevel=0.012)
+    add_box(b, (0.0, 0.216, 0.706), (0.166, 0.032, 0.042), "GoldBright", rot=(math.radians(5), 0, 0), bevel=0.008)
+
+    # ---- cuirass, belt and pauldrons ----
+    b.chain = ["hips", "spine", "chest"]
+    torso_rings = [
+        zring(1.015, 0.198, 0.144),
+        zring(1.105, 0.214, 0.158),
+        zring(1.230, 0.240, 0.172),
+        zring(1.360, 0.274, 0.186),
+        zring(1.470, 0.248, 0.162),
+        zring(1.520, 0.130, 0.114),
+    ]
+
+    def torso_mat(c, n, f):
+        if abs(n.z) > 0.8 or c.z > 1.492:
+            return "GoldDark"
+        if n.y < -0.35:
+            return "GoldBright"
+        return "GoldMid"
+
+    add_loft(b, torso_rings, 10, "GoldMid", mat_fn=torso_mat, cap_start=True, cap_end=True)
+    add_box(b, (0.0, -0.198, 1.255), (0.032, 0.050, 0.400), "GoldBright", bevel=0.010)
+    for sx in (-1, 1):
+        add_box(b, (sx * 0.152, -0.152, 1.300), (0.032, 0.040, 0.300), "GoldMid",
+                rot=(0, 0, math.radians(-14 * sx)), bevel=0.008)
+    _add_knight_star(b, (0.0, -0.226, 1.322), 0.030, 0.090, "GoldBright", "GemRed")
+    # belt and buckle
+    add_loft(b, [zring(1.020, 0.210, 0.154), zring(1.075, 0.210, 0.154)], 10, "LeatherDark",
+             cap_start=True, cap_end=True)
+    add_box(b, (0.0, -0.170, 1.048), (0.102, 0.040, 0.086), "GoldBright", bevel=0.014)
+    add_box(b, (0.0, -0.193, 1.048), (0.054, 0.024, 0.044), "GemRed", bevel=0.008)
+    # pauldrons: three stacked lames and a crimson stud
+    b.chain = ["upperarm.L", "upperarm.R", "chest"]
+    for sx in (-1, 1):
+        sh = Vector((sx * 0.335, 0.0, 1.520))
+        add_ico(b, sh, (0.158, 0.152, 0.108), "GoldBright", subdiv=1)
+        add_ico(b, sh + Vector((sx * 0.032, 0.0, -0.078)), (0.152, 0.146, 0.060), "GoldMid", subdiv=1)
+        add_ico(b, sh + Vector((sx * 0.048, 0.0, -0.142)), (0.142, 0.136, 0.054), "GoldBright", subdiv=1)
+        add_box(b, sh + Vector((0.0, 0.0, 0.080)), (0.054, 0.244, 0.032), "GoldDark",
+                rot=(0, 0, math.radians(-6 * sx)), bevel=0.008)
+        add_ico(b, sh + Vector((sx * 0.078, -0.152, 0.012)), (0.028, 0.026, 0.028), "GemRed", subdiv=1)
+
+    # ---- arms: rerebrace, couter, vambrace, gauntlet ----
+    arms = {
+        "R": (Vector((-0.315, 0.0, 1.500)), Vector((-0.430, -0.040, 1.285)), Vector((-0.405, -0.140, 1.125))),
+        "L": (Vector((0.315, 0.0, 1.500)), Vector((0.432, -0.055, 1.290)), Vector((0.372, -0.152, 1.145))),
+    }
+    for side, sx in (("R", -1), ("L", 1)):
+        b.chain = ["upperarm." + side, "forearm." + side, "hand." + side, "chest"]
+        sh, el, wr = arms[side]
+        add_cyl(b, sh, el, 0.094, 0.080, 8, "GoldMid")
+        add_cyl(b, sh.lerp(el, 0.08), sh.lerp(el, 0.30), 0.086, 0.092, 8, "LeatherDark")
+        add_ico(b, el, (0.084, 0.084, 0.084), "GoldBright", subdiv=1)
+        add_box(b, el + Vector((sx * 0.040, -0.050, 0.0)), (0.032, 0.064, 0.088), "GoldDark", bevel=0.009)
+        add_cyl(b, el, wr, 0.086, 0.066, 8, "GoldBright")
+        d = (wr - el).normalized()
+        for t in (0.34, 0.66):
+            p = el.lerp(wr, t)
+            add_cyl(b, p - d * 0.016, p + d * 0.016, 0.080, 0.076, 8, "GoldMid")
+        # gauntlet: cuff, hand and fingers
+        hand = wr + d * 0.062
+        add_cyl(b, wr, hand, 0.070, 0.062, 8, "GoldDark")
+        add_ico(b, hand + Vector((0.0, -0.030, -0.012)), (0.064, 0.062, 0.078), "GoldBright", subdiv=1)
+        add_box(b, hand + Vector((0.0, -0.092, -0.028)), (0.086, 0.078, 0.048), "GoldMid",
+                rot=(math.radians(-24), 0, 0), bevel=0.010)
+
+    # ---- gorget ----
+    b.chain = ["neck", "chest"]
+    add_loft(b, [zring(1.492, 0.122, 0.114), zring(1.556, 0.134, 0.128), zring(1.606, 0.110, 0.106)],
+             10, "GoldBright", cap_start=True, cap_end=True)
+
+    # ---- helm: skull, comb crest, crown points and closed visor ----
+    b.chain = ["head", "neck"]
+    add_ico(b, (0.0, -0.024, 1.760), (0.150, 0.154, 0.126), "GoldBright", subdiv=2)
+    add_loft(b, [
+        yring(-0.150, 1.845, 0.028, 0.052),
+        yring(-0.020, 1.900, 0.034, 0.070),
+        yring(0.120, 1.880, 0.030, 0.058),
+        yring(0.190, 1.820, 0.022, 0.036),
+    ], 8, "GoldMid", cap_start=True, cap_end=True)
+    for yy, top, hh in ((-0.115, 1.915, 0.046), (-0.025, 1.965, 0.058), (0.060, 1.950, 0.052),
+                        (0.140, 1.912, 0.040)):
+        add_pyramid(b, (0.0, yy, top - 0.012), Vector((0.026, 0.0, 0.0)), Vector((0.0, 0.032, 0.0)),
+                    (0.0, yy, top + hh), "GoldDark")
+    add_box(b, (0.0, -0.150, 1.742), (0.192, 0.072, 0.202), "GoldMid", bevel=0.024)
+    add_box(b, (0.0, -0.184, 1.812), (0.152, 0.030, 0.028), "GoldBright", bevel=0.008)
+    add_box(b, (0.0, -0.188, 1.742), (0.028, 0.036, 0.152), "GoldBright", bevel=0.008)
+    for sx in (-1, 1):
+        add_box(b, (sx * 0.054, -0.192, 1.766), (0.074, 0.026, 0.030), "EyeDark",
+                rot=(0, 0, math.radians(-7 * sx)), bevel=0.005)
+        for row in range(3):
+            add_ico(b, (sx * 0.050, -0.188, 1.706 - row * 0.020), (0.012, 0.010, 0.010), "EyeDark", subdiv=1)
+        # cheek plate and plume socket
+        add_box(b, (sx * 0.142, -0.008, 1.702), (0.040, 0.134, 0.154), "GoldMid",
+                rot=(0, math.radians(-7 * sx), 0), bevel=0.014)
+        add_ico(b, (sx * 0.152, 0.014, 1.796), (0.034, 0.044, 0.042), "GoldDark", subdiv=1)
+    add_loft(b, [zring(1.658, 0.152, 0.148), zring(1.616, 0.172, 0.170), zring(1.586, 0.170, 0.174)],
+             10, "GoldMid", cap_start=True, cap_end=True)
+    add_ico(b, (0.0, -0.010, 1.640), (0.124, 0.120, 0.072), "GoldDark", subdiv=1)
+
+    # ---- cloak ----
+    b.chain = ["chest", "spine"]
+    _add_knight_cloak(b)
+
+
+def build_knight_sword_geometry(b):
+    """Ceremonial longsword, authored in (X across the guard, Y along the blade,
+    Z thickness) and remapped to Blender-local (X, thickness, blade) at the end,
+    so the blade ends up along Blender +Z and the resting pose can be baked in."""
+    start = len(b.verts)
+    # grip with gold wire wrap
+    add_cyl(b, (0, -0.135, 0), (0, 0.115, 0), 0.026, 0.026, 8, "LeatherDark")
+    for y0 in (-0.115, -0.075, -0.035, 0.005, 0.045, 0.082):
+        add_cyl(b, (0, y0, 0), (0, y0 + 0.016, 0), 0.031, 0.031, 8, "GoldBright")
+    # pommel with a ring and a crimson jewel
+    add_ico(b, (0, -0.175, 0), (0.048, 0.048, 0.044), "GoldBright", subdiv=1)
+    add_cyl(b, (0, -0.174, 0), (0, -0.150, 0), 0.036, 0.036, 8, "GoldDark")
+    add_ico(b, (0, -0.222, 0), (0.024, 0.020, 0.024), "GemRed", subdiv=1)
+    # long flared crossguard
+    add_box(b, (0, 0.135, 0), (0.300, 0.046, 0.052), "GoldBright", bevel=0.014)
+    for sx in (-1, 1):
+        add_box(b, (sx * 0.152, 0.135, 0), (0.036, 0.054, 0.062), "GoldMid", bevel=0.010)
+        add_ico(b, (sx * 0.182, 0.135, 0), (0.020, 0.024, 0.024), "GoldDark", subdiv=1)
+    add_box(b, (0, 0.135, 0), (0.070, 0.056, 0.064), "GoldMid", bevel=0.012)
+    add_ico(b, (0, 0.096, 0), (0.036, 0.024, 0.034), "GemRed", subdiv=1)
+    # blade: a silver edge around a slightly darker fuller
+    rings = [(0.170, 0.112, 0.032), (0.600, 0.094, 0.026), (0.980, 0.068, 0.020)]
+    verts = []
+    idxs = []
+    for y, w, t in rings:
+        pts = [
+            Vector((-w / 2, y, 0.0)),
+            Vector((-w / 4, y, t / 2)),
+            Vector((w / 4, y, t / 2)),
+            Vector((w / 2, y, 0.0)),
+            Vector((w / 4, y, -t / 2)),
+            Vector((-w / 4, y, -t / 2)),
+        ]
+        ids = []
+        for p in pts:
+            ids.append(len(verts))
+            verts.append(p)
+        idxs.append(ids)
+    faces = []
+    mats = []
+
+    def edge_mat(i):
+        return "SilverDark" if i in (1, 4) else "SilverLight"
+
+    for k in range(len(idxs) - 1):
+        A = idxs[k]
+        B = idxs[k + 1]
+        for i in range(6):
+            j = (i + 1) % 6
+            faces.append((A[i], A[j], B[j], B[i]))
+            mats.append(edge_mat(i))
+    faces.append(tuple(idxs[0]))
+    mats.append("SilverDark")
+    tip_idx = len(verts)
+    verts.append(Vector((0.0, 1.062, 0.0)))
+    A = idxs[-1]
+    for i in range(6):
+        j = (i + 1) % 6
+        faces.append((A[i], A[j], tip_idx))
+        mats.append(edge_mat(i))
+    b.add(verts, faces, mats)
+    for i in range(start, len(b.verts)):
+        v = b.verts[i]
+        b.verts[i] = Vector((v.x, v.z, v.y))
+
+
+def build_knight(coll):
+    root = new_root("Knight", coll, 0.25)
+
+    body_builder = Builder()
+    build_knight_geometry(body_builder)
+
+    sword_builder = Builder()
+    build_knight_sword_geometry(sword_builder)
+    pivot_matrix = (
+        Matrix.Translation(KNIGHT_SWORD_PIVOT_LOCATION)
+        @ Euler(KNIGHT_SWORD_PIVOT_ROTATION, "XYZ").to_matrix().to_4x4()
+    )
+    sword_builder.verts = [pivot_matrix @ v for v in sword_builder.verts]
+    sword_builder.chains = [["hand.R"]] * len(sword_builder.verts)
+
+    objects = build_rigged(
+        coll, root, "Knight", body_builder, KNIGHT_BONES, _knight_clips(),
+        extra_meshes=[("KnightSword", sword_builder)],
+    )
+    return root, objects
+
+
+# ---------------------------------------------------------------------------
 # Rigging: skeleton, deterministic skin weights and animation clips
 # ---------------------------------------------------------------------------
 #
@@ -1948,6 +2278,94 @@ def _wolf_clips():
 
 
 # ---------------------------------------------------------------------------
+# Knight skeleton and clips
+# ---------------------------------------------------------------------------
+
+# The knight is a hand taller than the warrior and carries a longer blade, but
+# the 17 bones keep the warrior's names so the same Godot code can drive both.
+KNIGHT_BONES = [
+    ("hips", (0.0, 0.0, 0.985), (0.0, 0.0, 1.175), None),
+    ("spine", (0.0, 0.0, 1.175), (0.0, 0.0, 1.380), "hips"),
+    ("chest", (0.0, 0.0, 1.380), (0.0, -0.010, 1.530), "spine"),
+    ("neck", (0.0, -0.010, 1.530), (0.0, -0.020, 1.645), "chest"),
+    ("head", (0.0, -0.020, 1.645), (0.0, -0.030, 1.870), "neck"),
+    ("thigh.L", (0.118, 0.0, 1.005), (0.152, -0.050, 0.575), "hips"),
+    ("shin.L", (0.152, -0.050, 0.575), (0.158, -0.072, 0.170), "thigh.L"),
+    ("foot.L", (0.158, -0.072, 0.170), (0.164, -0.195, 0.062), "shin.L"),
+    ("thigh.R", (-0.118, 0.0, 1.005), (-0.154, 0.020, 0.575), "hips"),
+    ("shin.R", (-0.154, 0.020, 0.575), (-0.160, 0.042, 0.170), "thigh.R"),
+    ("foot.R", (-0.160, 0.042, 0.170), (-0.166, -0.080, 0.062), "shin.R"),
+    ("upperarm.L", (0.315, 0.0, 1.500), (0.432, -0.055, 1.290), "chest"),
+    ("forearm.L", (0.432, -0.055, 1.290), (0.372, -0.152, 1.145), "upperarm.L"),
+    ("hand.L", (0.372, -0.152, 1.145), (0.366, -0.215, 1.115), "forearm.L"),
+    ("upperarm.R", (-0.315, 0.0, 1.500), (-0.430, -0.040, 1.285), "chest"),
+    ("forearm.R", (-0.430, -0.040, 1.285), (-0.405, -0.140, 1.125), "upperarm.R"),
+    ("hand.R", (-0.405, -0.140, 1.125), (-0.400, -0.205, 1.095), "forearm.R"),
+]
+
+# The grip sits in the right hand; the blade stands up and leans forward, the
+# same resting pose contract the warrior's sword is verified against.
+KNIGHT_SWORD_PIVOT_LOCATION = Vector((-0.395, -0.175, 1.090))
+KNIGHT_SWORD_PIVOT_ROTATION = (math.radians(20.0), math.radians(-8.0), 0.0)
+
+
+def _knight_clips():
+    """Warrior locomotion with a slower, heavier two-handed-style cut.
+
+    The six clip names and their lengths for Idle/Walk/Run/Hurt/Death are the
+    warrior's, so both characters can be driven by the same state machine; only
+    Attack differs (24 frames = 0.8 s instead of 18 frames = 0.6 s).
+    """
+    clips = dict(_warrior_clips())
+    rest = {
+        "upperarm.R": {"pitch": 0.0}, "forearm.R": {"pitch": 0.0},
+        "upperarm.L": {"pitch": 0.0}, "forearm.L": {"pitch": 0.0},
+        "chest": {"yaw": 0.0, "pitch": 0.0}, "spine": {"pitch": 0.0},
+        "hips": {"yaw": 0.0, "pitch": 0.0, "forward": 0.0}, "head": {"pitch": 0.0},
+        "thigh.L": {"pitch": 0.0}, "thigh.R": {"pitch": 0.0},
+        "shin.L": {"pitch": 0.0}, "shin.R": {"pitch": 0.0},
+    }
+    clips["Attack"] = [
+        (0, dict(rest)),
+        (5, {
+            "upperarm.R": {"pitch": -62.0, "roll": -18.0}, "forearm.R": {"pitch": -34.0},
+            "upperarm.L": {"pitch": -16.0, "roll": 6.0}, "forearm.L": {"pitch": -30.0},
+            "chest": {"yaw": -18.0, "pitch": -5.0}, "spine": {"pitch": -5.0},
+            "hips": {"yaw": -8.0, "pitch": -1.0, "forward": -0.030}, "head": {"pitch": -4.0},
+            "thigh.L": {"pitch": -6.0}, "thigh.R": {"pitch": 7.0},
+            "shin.L": {"pitch": -4.0}, "shin.R": {"pitch": -8.0},
+        }),
+        (11, {
+            "upperarm.R": {"pitch": -72.0, "roll": -23.0}, "forearm.R": {"pitch": -30.0},
+            "upperarm.L": {"pitch": -18.0, "roll": 8.0}, "forearm.L": {"pitch": -34.0},
+            "chest": {"yaw": -22.0, "pitch": -6.0}, "spine": {"pitch": -6.0},
+            "hips": {"yaw": -10.0, "pitch": -2.0, "forward": -0.040}, "head": {"pitch": -5.0},
+            "thigh.L": {"pitch": -8.0}, "thigh.R": {"pitch": 9.0},
+            "shin.L": {"pitch": -4.0}, "shin.R": {"pitch": -10.0},
+        }),
+        (16, {
+            "upperarm.R": {"pitch": 62.0, "roll": 16.0}, "forearm.R": {"pitch": 6.0},
+            "upperarm.L": {"pitch": 10.0, "roll": -4.0}, "forearm.L": {"pitch": -8.0},
+            "chest": {"yaw": 20.0, "pitch": 8.0}, "spine": {"pitch": 10.0},
+            "hips": {"yaw": 10.0, "pitch": 2.0, "forward": 0.060}, "head": {"pitch": 5.0},
+            "thigh.L": {"pitch": 10.0}, "thigh.R": {"pitch": -8.0},
+            "shin.L": {"pitch": -6.0}, "shin.R": {"pitch": -14.0},
+        }),
+        (20, {
+            "upperarm.R": {"pitch": 42.0, "roll": 12.0}, "forearm.R": {"pitch": -6.0},
+            "upperarm.L": {"pitch": 6.0, "roll": 0.0}, "forearm.L": {"pitch": -10.0},
+            "chest": {"yaw": 14.0, "pitch": 5.0}, "spine": {"pitch": 7.0},
+            "hips": {"yaw": 7.0, "pitch": 1.0, "forward": 0.030}, "head": {"pitch": 3.0},
+            "thigh.L": {"pitch": 7.0}, "thigh.R": {"pitch": -5.0},
+            "shin.L": {"pitch": -5.0}, "shin.R": {"pitch": -10.0},
+        }),
+        (24, dict(rest)),
+    ]
+    order = ("Idle", "Walk", "Run", "Attack", "Hurt", "Death")
+    return [(name, clips[name]) for name in order]
+
+
+# ---------------------------------------------------------------------------
 # Scene, export and save helpers
 # ---------------------------------------------------------------------------
 
@@ -2033,12 +2451,13 @@ def aim_object(obj, target):
 def add_showcase(asset_colls):
     """Arrange collection instances in a row so the saved .blend opens tidily.
 
-    The five source collections stay at the origin and are only excluded from
+    The six source collections stay at the origin and are only excluded from
     the view layer; enable them in the Outliner to edit the actual geometry.
     """
     sc = bpy.data.collections.new("Showcase")
     bpy.context.scene.collection.children.link(sc)
-    layout = [("Warrior", 0.0), ("Wolf", 2.15), ("Campfire", 3.95), ("Rock", 5.65), ("Pine", 8.0)]
+    layout = [("Warrior", 0.0), ("Knight", 2.20), ("Wolf", 4.50), ("Campfire", 6.30),
+              ("Rock", 8.00), ("Pine", 10.35)]
     for name, x in layout:
         inst = bpy.data.objects.new("View_" + name, None)
         inst.instance_type = "COLLECTION"
@@ -2060,22 +2479,22 @@ def add_showcase(asset_colls):
     bm.free()
     ground_mesh.materials.append(ground_mat)
     ground = bpy.data.objects.new("ShowcaseGround", ground_mesh)
-    ground.location = (4.1, 0.0, -0.004)
+    ground.location = (6.2, 0.0, -0.004)
     sc.objects.link(ground)
 
     cam_data = bpy.data.cameras.new("ShowcaseCamera")
     cam_data.lens = 48.0
     cam = bpy.data.objects.new("ShowcaseCamera", cam_data)
-    cam.location = (4.35, -16.5, 4.5)
+    cam.location = (6.2, -22.5, 5.6)
     sc.objects.link(cam)
-    aim_object(cam, (4.2, 0.0, 2.65))
+    aim_object(cam, (6.2, 0.0, 2.60))
     bpy.context.scene.camera = cam
 
     sun_data = bpy.data.lights.new("ShowcaseSun", "SUN")
     sun_data.energy = 2.5
     sun = bpy.data.objects.new("ShowcaseSun", sun_data)
-    sun.location = (2.0, -6.0, 9.0)
-    aim_object(sun, (4.0, 0.0, 0.0))
+    sun.location = (4.0, -6.0, 9.0)
+    aim_object(sun, (6.0, 0.0, 0.0))
     sc.objects.link(sun)
 
     area_data = bpy.data.lights.new("ShowcaseFill", "AREA")
@@ -2083,7 +2502,7 @@ def add_showcase(asset_colls):
     area_data.size = 8.0
     area = bpy.data.objects.new("ShowcaseFill", area_data)
     area.location = (-4.0, -7.0, 6.0)
-    aim_object(area, (4.0, 0.0, 2.0))
+    aim_object(area, (6.0, 0.0, 2.0))
     sc.objects.link(area)
 
     layer_root = bpy.context.view_layer.layer_collection
@@ -2125,13 +2544,14 @@ def write_readme_text():
     txt.use_fake_user = True
     txt.write(
         "NORTH TRACT - original low-poly asset source (Blender 4.5 LTS, metric, +Z up, front = -Y).\n"
-        "Five editable collections at the origin: Warrior, Wolf, Pine, Rock, Campfire.\n"
+        "Six editable collections at the origin: Warrior, Knight, Wolf, Pine, Rock, Campfire.\n"
         "Showcase contains instanced copies in a row and is what you see on opening.\n"
         "To edit: in the Outliner enable one source collection (and disable Showcase);\n"
         "the instance in Showcase updates automatically.\n"
-        "Roots: Warrior (rigged), Wolf (rigged), Pine, Rock, Campfire.\n"
-        "Warrior and Wolf carry an armature (WarriorSkeleton/WolfSkeleton) with six\n"
-        "actions each: Idle, Walk, Run, Attack, Hurt, Death. The sword is skinned to hand.R.\n"
+        "Roots: Warrior (rigged), Knight (rigged), Wolf (rigged), Pine, Rock, Campfire.\n"
+        "Warrior, Knight and Wolf carry an armature (WarriorSkeleton/KnightSkeleton/\n"
+        "WolfSkeleton) with six actions each: Idle, Walk, Run, Attack, Hurt, Death.\n"
+        "Both swords are skinned to hand.R.\n"
         "GLB files are regenerated deterministically by build_assets.py next to this file;\n"
         "run: blender --background --factory-startup --python art-source/blender/build_assets.py\n"
         "The rig is skinned procedurally: every vertex belongs to the two closest bones of\n"
@@ -2150,6 +2570,7 @@ def main():
     exported = {}
     for coll_name, builder_fn in (
         ("Warrior", build_warrior),
+        ("Knight", build_knight),
         ("Wolf", build_wolf),
         ("Pine", build_pine),
         ("Rock", build_rock),
@@ -2162,7 +2583,7 @@ def main():
         export_asset(
             root,
             MODEL_DIR / (coll_name.lower() + ".glb"),
-            skinned=coll_name in ("Warrior", "Wolf"),
+            skinned=coll_name in ("Warrior", "Knight", "Wolf"),
         )
         print("EXPORTED", coll_name, "objects=", [o.name for o in objects])
 
