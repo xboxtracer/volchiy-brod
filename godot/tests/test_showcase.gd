@@ -126,6 +126,13 @@ func _run() -> void:
             _check(absf(child.global_position.y - float(game.world.height_at(pos.x, pos.z))) < 0.05,
                     "%s стоит на земле" % child.name)
 
+    # 4. Панель состояния на полигоне: строка волка спрятана (волка ведь нет).
+    var hud: Node = game.hud
+    _check(hud != null, "HUD создан")
+    if hud != null and hud.wolf_bar != null:
+        _check(not hud.wolf_bar.get_parent().visible, "строка волка в HUD скрыта на полигоне")
+        _check(not hud.wolf_state_label.visible, "подпись состояния волка скрыта на полигоне")
+
     game.queue_free()
     await process_frame
     await process_frame

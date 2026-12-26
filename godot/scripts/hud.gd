@@ -645,7 +645,13 @@ func _refresh_bars() -> void:
         _set_bar(player_bar, int(player.hp), int(player.max_hp))
         player_value_label.text = "%d / %d" % [int(player.hp), int(player.max_hp)]
     var wolf = game.wolf
-    if wolf != null and is_instance_valid(wolf):
+    var wolf_alive: bool = wolf != null and is_instance_valid(wolf)
+    # На тестовом полигоне волка нет — прячем его строку из панели состояния.
+    var wolf_row: Node = wolf_bar.get_parent()
+    if wolf_row != null:
+        wolf_row.visible = wolf_alive
+    wolf_state_label.visible = wolf_alive
+    if wolf_alive:
         _set_bar(wolf_bar, int(wolf.hp), int(wolf.max_hp))
         wolf_value_label.text = "%d / %d" % [int(wolf.hp), int(wolf.max_hp)]
         wolf_state_label.text = "Волк: " + _wolf_state_text(String(wolf.state))
