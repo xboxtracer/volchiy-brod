@@ -33,6 +33,20 @@ const DEFAULT_SEED: int = 1337
 ## Автоприменение сохранённого режима/разрешения при старте. Тесты, которые сами
 ## задают размер окна (парные кадры, визуальный плейтест), выключают это.
 @export var apply_display_settings: bool = true
+## Тестовый полигон с рыцарями: волк не создаётся, вместо него вдоль тропы
+## выставляются модели-кандидаты на обход. По умолчанию выключено, чтобы штатный
+## срез и тесты (они грузят main.tscn) не менялись; включает сцена
+## scenes/showcase.tscn. Волчьи ветки не удалены — только спрятаны за проверкой.
+@export var showcase_knights: bool = false
+## Порядок и подписи моделей-кандидатов на полигоне (совпадает с tools/glb_stats).
+const SHOWCASE_MODELS: Array[String] = [
+    "res://assets/models/knight_trellis2.glb",
+    "res://assets/models/knight_sf3d.glb",
+    "res://assets/models/knight_triposr.glb",
+    "res://assets/models/knight_blender.glb",
+]
+const SHOWCASE_START_Z: float = 12.0
+const SHOWCASE_SPACING_Z: float = 3.2
 
 var world: Node3D = null
 var player: Node3D = null
@@ -78,7 +92,35 @@ func _ready() -> void:
         _start_benchmark()
     else:
         _capture_mouse()
-        hud.show_status("Северный тракт. Волк ждёт впереди — ЛКМ или J для удара.", 5.0)
+        hud.show_status(_start_status_text(), 5.0)
+
+
+func _start_status_text() -> String:
+    if showcase_knights:
+        return "Полигон: обойдите модели рыцаря — TRELLIS.2, SF3D, TripoSR, Blender."
+    return "Северный тракт. Волк ждёт впереди — ЛКМ или J для удара."
+
+
+## Ставит модели-кандидаты вдоль тропы перед героем: по одной на шаг вглубь.
+func _spawn_showcase_knights() -> void:
+    var showcase: Node3D = Node3D.new()
+    showcase.name = "KnightShowcase"
+    add_child(showcase)
+    for i in SHOWCASE_MODELS.size():
+        var path: String = SHOWCASE_MODELS[i]
+        if not ResourceLoader.exists(path):
+            push_warning("Showcase model missing: " + path)
+            continue
+        var packed: PackedScene = load(path)
+        if packed == null:
+            push_warning("Showcase model failed to load: " + path)
+            continue
+        var knight: Node3D = packed.instantiate()
+        var z: float = SHOWCASE_START_Z - float(i) * SHOWCASE_SPACING_Z
+        var x: float = world.path_x(z)
+        knight.position = Vector3(x, world.height_at(x, z), z)
+        knight.name = "Knight%d" % (i + 1)
+        showcase.add_child(knight)
 
 
 func _setup_scene() -> void:
@@ -92,10 +134,12 @@ func _setup_scene() -> void:
     player.world = world
     add_child(player)
 
-    wolf = WolfScript.new()
-    wolf.name = "Wolf"
-    wolf.world = world
-    add_child(wolf)
+    wolf = null
+    if not showcase_knights:
+        wolf = WolfScript.new()
+        wolf.name = "Wolf"
+        wolf.world = world
+        add_child(wolf)
 
     camera_rig = CameraRigScript.new()
     camera_rig.name = "CameraRig"
@@ -105,8 +149,11 @@ func _setup_scene() -> void:
     camera_rig.process_priority = 10
 
     player.camera_rig = camera_rig
-    player.enemy = wolf
-    wolf.target = player
+    if wolf != null:
+        player.enemy = wolf
+        wolf.target = player
+    if showcase_knights:
+        _spawn_showcase_knights()
 
     audio_director = AudioDirectorScript.new()
     audio_director.name = "AudioDirector"
@@ -263,10 +310,11 @@ func _wire_signals() -> void:
     player.damaged.connect(_on_player_damaged)
     player.died.connect(_on_player_died)
 
-    wolf.aggro.connect(_on_wolf_aggro)
-    wolf.attack_started.connect(_on_wolf_attack_started)
-    wolf.damaged.connect(_on_wolf_damaged)
-    wolf.died.connect(_on_wolf_died)
+    if wolf != null:
+        wolf.aggro.connect(_on_wolf_aggro)
+        wolf.attack_started.connect(_on_wolf_attack_started)
+        wolf.damaged.connect(_on_wolf_damaged)
+        wolf.died.connect(_on_wolf_died)
 
 
 # ---------------------------------------------------------------------------
@@ -285,8 +333,9 @@ func _start_new_campaign(announce: bool) -> void:
     player.place_at(start.x, start.y)
     player.rotation.y = PI  # модель смотрит в +Z; лицом на север (-Z)
 
-    var wolf_start: Vector2 = get_wolf_start_xz()
-    wolf.reset_state(wolf_start.x, wolf_start.y, Balance.WOLF_MAX_HP, true)
+    if wolf != null:
+        var wolf_start: Vector2 = get_wolf_start_xz()
+        wolf.reset_state(wolf_start.x, wolf_start.y, Balance.WOLF_MAX_HP, true)
 
     camera_rig.reset_view()
     hud.hide_banner()
@@ -426,13 +475,21 @@ func capture_snapshot() -> Dictionary:
             "z": snappedf(player.global_position.z, 0.001),
             "hp": int(player.hp),
         },
-        "wolf": {
-            "state": "dead" if bool(wolf.dead) else "alive",
-            "x": snappedf(wolf.global_position.x, 0.001),
-            "z": snappedf(wolf.global_position.z, 0.001),
-            "hp": int(wolf.hp),
-        },
+        "wolf": _capture_wolf_state(),
         "camera_yaw": snappedf(float(camera_rig.yaw), 0.0001),
+    }
+
+
+## Снимок волка. На полигоне волка нет, но ключ сохраняем ради совместимости
+## схемы сохранений (загрузка тогда просто не трогает волка).
+func _capture_wolf_state() -> Dictionary:
+    if wolf == null:
+        return {"state": "alive", "x": 0.0, "z": 0.0, "hp": Balance.WOLF_MAX_HP}
+    return {
+        "state": "dead" if bool(wolf.dead) else "alive",
+        "x": snappedf(wolf.global_position.x, 0.001),
+        "z": snappedf(wolf.global_position.z, 0.001),
+        "hp": int(wolf.hp),
     }
 
 
@@ -506,15 +563,16 @@ func _apply_snapshot(data: Dictionary) -> void:
     player.place_at(float(player_data["x"]), float(player_data["z"]))
 
     var wolf_data: Dictionary = data["wolf"]
-    var wolf_alive: bool = String(wolf_data["state"]) == "alive"
-    wolf.reset_state(float(wolf_data["x"]), float(wolf_data["z"]), int(wolf_data["hp"]), wolf_alive)
+    if wolf != null:
+        var wolf_alive: bool = String(wolf_data["state"]) == "alive"
+        wolf.reset_state(float(wolf_data["x"]), float(wolf_data["z"]), int(wolf_data["hp"]), wolf_alive)
 
     camera_rig.reset_view()
     var loaded_yaw: float = float(data["camera_yaw"])
     camera_rig.set_yaw(loaded_yaw, true)
     player.rotation.y = loaded_yaw + PI
 
-    _victory = bool(wolf.dead)
+    _victory = wolf != null and bool(wolf.dead)
     _game_over = _victory
     if _victory:
         hud.show_banner("Волк повержен", "R — новый поход")

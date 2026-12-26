@@ -1,0 +1,141 @@
+extends SceneTree
+## Тест полигона с моделями-кандидатами рыцаря (headless).
+## Проверяет, что сцена showcase.tscn: волка не создаёт, выставляет модели
+## вдоль тропы, что каждая модель ростом ровно 2.0 м и не меньше 50 000
+## треугольников. Запуск:
+## godot --headless --path godot --script res://tests/test_showcase.gd
+## Реальные сохранения не читаются и не изменяются.
+
+const TestSupport = preload("res://tests/test_support.gd")
+const GameScript = preload("res://scripts/game.gd")
+
+const HEIGHT: float = 2.0
+const HEIGHT_TOL: float = 0.03
+const MIN_TRIS: int = 50000
+
+var _failures: Array = []
+var _checks: int = 0
+
+
+func _initialize() -> void:
+    _run.call_deferred()
+
+
+func _check(condition: bool, label: String) -> void:
+    _checks += 1
+    if condition:
+        print("  ok  " + label)
+    else:
+        _failures.append(label)
+        printerr("  FAIL " + label)
+
+
+func _finish() -> void:
+    TestSupport.clean_test_dir()
+    if _failures.is_empty():
+        print("Проверок: %d, провалов: 0" % _checks)
+        print("TEST_SHOWCASE ok")
+        quit(0)
+    else:
+        for failure in _failures:
+            printerr("  - " + failure)
+        print("Проверок: %d, провалов: %d" % [_checks, _failures.size()])
+        print("TEST_SHOWCASE FAIL")
+        quit(1)
+
+
+func _run() -> void:
+    print("=== test_showcase: полигон с рыцарями ===")
+    TestSupport.clean_test_dir()
+    TestSupport.ensure_test_dir()
+
+    var models: Array[String] = GameScript.SHOWCASE_MODELS
+    _check(models.size() >= 3, "задано не меньше трёх моделей-кандидатов (%d)" % models.size())
+
+    # 1. Каждая модель: грузится, ровно 2.0 м ростом, не меньше 50k треугольников.
+    var heights: Array[float] = []
+    var tri_counts: Array[int] = []
+    for path in models:
+        _check(ResourceLoader.exists(path), "модель существует: " + path)
+        if not ResourceLoader.exists(path):
+            continue
+        var packed: PackedScene = load(path)
+        _check(packed != null, "модель загружается как сцена: " + path)
+        if packed == null:
+            continue
+        var inst: Node = packed.instantiate()
+        root.add_child(inst)
+        await process_frame
+        var tris: int = 0
+        var bounds := AABB()
+        var has_bounds: bool = false
+        for mi in _find_meshes(inst):
+            var mesh: Mesh = mi.mesh
+            if mesh == null:
+                continue
+            tris += mesh.get_faces().size() / 3
+            var box: AABB = mi.global_transform * mesh.get_aabb()
+            if has_bounds:
+                bounds = bounds.merge(box)
+            else:
+                bounds = box
+                has_bounds = true
+        inst.queue_free()
+        await process_frame
+
+        var name: String = path.get_file()
+        heights.append(bounds.size.y)
+        tri_counts.append(tris)
+        _check(tris >= MIN_TRIS, "%s: треугольников %d >= %d" % [name, tris, MIN_TRIS])
+        _check(absf(bounds.size.y - HEIGHT) <= HEIGHT_TOL,
+                "%s: высота %.3f м ≈ %.1f" % [name, bounds.size.y, HEIGHT])
+
+    # 2. Одинаковая высота: разброс по всем моделям в пределах допуска.
+    if heights.size() >= 2:
+        var lo: float = heights[0]
+        var hi: float = heights[0]
+        for h in heights:
+            lo = minf(lo, h)
+            hi = maxf(hi, h)
+        _check(hi - lo <= HEIGHT_TOL,
+                "модели одинаковой высоты: разброс %.4f м <= %.2f" % [hi - lo, HEIGHT_TOL])
+
+    # 3. Сцена полигона: волка нет, рыцари выставлены вдоль тропы.
+    var packed_scene: PackedScene = load("res://scenes/showcase.tscn")
+    _check(packed_scene != null, "showcase.tscn загружается")
+    if packed_scene == null:
+        _finish()
+        return
+    var game: Node3D = packed_scene.instantiate()
+    game.save_path = TestSupport.TEST_DIR.path_join("showcase_slot.json")
+    game.autosave_path = TestSupport.TEST_DIR.path_join("showcase_auto.json")
+    game.settings_path = TestSupport.TEST_DIR.path_join("showcase_settings.cfg")
+    root.add_child(game)
+    await process_frame
+    await process_frame
+
+    _check(game.showcase_knights, "в сцене включён режим полигона")
+    _check(game.wolf == null, "волк на полигоне не создан")
+    var showcase: Node = game.get_node_or_null("KnightShowcase")
+    _check(showcase != null, "группа KnightShowcase создана")
+    if showcase != null:
+        _check(showcase.get_child_count() == models.size(),
+                "выставлено моделей: %d" % showcase.get_child_count())
+        for child in showcase.get_children():
+            var pos: Vector3 = child.global_position
+            _check(absf(child.global_position.y - float(game.world.height_at(pos.x, pos.z))) < 0.05,
+                    "%s стоит на земле" % child.name)
+
+    game.queue_free()
+    await process_frame
+    await process_frame
+    _finish()
+
+
+func _find_meshes(node: Node) -> Array[MeshInstance3D]:
+    var out: Array[MeshInstance3D] = []
+    if node is MeshInstance3D:
+        out.append(node)
+    for child in node.get_children():
+        out.append_array(_find_meshes(child))
+    return out
