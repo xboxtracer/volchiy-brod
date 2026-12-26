@@ -1,6 +1,7 @@
 extends SceneTree
 ## Кадры полигона со скелетным волком TRELLIS.2 (не headless) — доказательство
-## этапа: тропа с фигурами, обзор всех пяти и полоса шага волка прямо в движке.
+## этапа: тропа с фигурами, обзор обеих моделей TRELLIS.2 и полоса шага волка
+## прямо в движке.
 ## Реальные сохранения не читаются и не изменяются.
 ## Запуск: godot --path godot --script res://tests/capture_showcase_wolf.gd
 
@@ -25,34 +26,35 @@ func _run() -> void:
     for i in range(45):
         await process_frame
 
+    # Волк — последняя фигура полигона; его AnimationPlayer держим для съёмки клипов.
+    var showcase: Node = game.get_node("KnightShowcase")
+    var wolf: Node = showcase.get_child(showcase.get_child_count() - 1)
+    var ap: AnimationPlayer = CharacterAnim.find_player(wolf)
+    print("WOLF_CLIPS ", ap.get_animation_list() if ap != null else "none")
+
     # Вид по тропе от старта игрока.
     if not _shot("wolf-polygon-front.png"):
         quit(1)
         return
 
-    # Обзор всех пяти фигур сбоку; героя прячем, чтобы не закрывал моделей.
+    # Обзор обеих фигур сбоку; героя прячем, чтобы не закрывал моделей.
     game.player.visible = false
     game.camera_rig.set_yaw(1.4)
     game.camera_rig.distance = 13.0
     game.camera_rig.pitch_deg = 22.0
-    _place(game, 5.0)
+    _place(game, (12.0 + wolf.global_position.z) * 0.5)
     for i in range(30):
         await process_frame
     if not _shot("wolf-polygon-overview.png"):
         quit(1)
         return
 
-    # Пятая фигура — волк; его AnimationPlayer держим в руках для управления.
-    var showcase: Node = game.get_node("KnightShowcase")
-    var wolf: Node = showcase.get_child(showcase.get_child_count() - 1)
-    var ap: AnimationPlayer = CharacterAnim.find_player(wolf)
-    print("WOLF_CLIPS ", ap.get_animation_list() if ap != null else "none")
-
-    # Полоса шага: камера сбоку у волка, замораживаем кадры клипа Walk.
+    # Полоса шага: камера сбоку у самого волка, замораживаем кадры клипа Walk.
+    var wolf_z: float = wolf.global_position.z
     game.camera_rig.set_yaw(1.2)
     game.camera_rig.distance = 3.4
     game.camera_rig.pitch_deg = 12.0
-    _place(game, 0.6)
+    _place(game, wolf_z)
     for i in range(30):
         await process_frame
     if ap != null:

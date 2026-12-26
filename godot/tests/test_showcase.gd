@@ -1,7 +1,7 @@
 extends SceneTree
-## Тест полигона с моделями-кандидатами (headless).
+## Тест полигона с моделями TRELLIS.2 (headless).
 ## Проверяет, что сцена showcase.tscn: игрового волка не создаёт, выставляет модели
-## вдоль тропы, что каждая модель ростом, как задано (четыре рыцаря — ровно 2.0 м,
+## вдоль тропы, что каждая модель ростом, как задано (рыцарь — ровно 2.0 м,
 ## волк — в игровом размере 0.935 м), и не меньше 50 000 треугольников. Запуск:
 ## godot --headless --path godot --script res://tests/test_showcase.gd
 ## Реальные сохранения не читаются и не изменяются.
@@ -52,7 +52,7 @@ func _run() -> void:
     TestSupport.ensure_test_dir()
 
     var models: Array[String] = GameScript.SHOWCASE_MODELS
-    _check(models.size() >= 3, "задано не меньше трёх моделей-кандидатов (%d)" % models.size())
+    _check(models.size() >= 2, "задано не меньше двух фигур TRELLIS.2 (%d)" % models.size())
 
     # 1. Каждая модель: грузится, рост как задано, не меньше 50k треугольников.
     var heights: Array[float] = []
@@ -124,21 +124,11 @@ func _run() -> void:
         winst.queue_free()
         await process_frame
 
-    # 2. Рыцари одной высоты (для честного сравнения формы): разброс в допуске.
+    # 2. Список ожидаемых высот выставлен для каждой фигуры и совпал с моделью.
     _check(GameScript.SHOWCASE_HEIGHTS.size() == models.size(),
             "задана высота для каждой фигуры: %d" % GameScript.SHOWCASE_HEIGHTS.size())
-    var knight_heights: Array[float] = []
-    for i in heights.size():
-        if i < expected_heights.size() and absf(expected_heights[i] - HEIGHT) <= HEIGHT_TOL:
-            knight_heights.append(heights[i])
-    if knight_heights.size() >= 2:
-        var lo: float = knight_heights[0]
-        var hi: float = knight_heights[0]
-        for h in knight_heights:
-            lo = minf(lo, h)
-            hi = maxf(hi, h)
-        _check(hi - lo <= HEIGHT_TOL,
-                "рыцари одинаковой высоты: разброс %.4f м <= %.2f" % [hi - lo, HEIGHT_TOL])
+    _check(heights.size() == models.size(),
+            "измерены все фигуры: %d из %d" % [heights.size(), models.size()])
 
     # 3. Сцена полигона: игрового волка нет, фигуры выставлены вдоль тропы.
     var packed_scene: PackedScene = load("res://scenes/showcase.tscn")
@@ -174,10 +164,10 @@ func _run() -> void:
                 _check(label.text == GameScript.SHOWCASE_LABELS[i],
                         "%s: подпись «%s»" % [child.name, label.text])
 
-        # Пятая фигура (волк) оживает: AnimationPlayer играет Idle в цикле.
+        # Последняя фигура (волк) оживает: AnimationPlayer играет Idle в цикле.
         var wolf_figure: Node = showcase.get_child(showcase.get_child_count() - 1)
         var fap: AnimationPlayer = CharacterAnim.find_player(wolf_figure)
-        _check(fap != null, "пятая фигура имеет AnimationPlayer")
+        _check(fap != null, "фигура волка имеет AnimationPlayer")
         if fap != null:
             _check(fap.get_animation_list().size() == CharacterAnim.ALL_CLIPS.size(),
                     "у фигуры волка клипов: %d" % fap.get_animation_list().size())

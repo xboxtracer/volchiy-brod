@@ -39,21 +39,17 @@ const DEFAULT_SEED: int = 1337
 ## срез и тесты (они грузят main.tscn) не менялись; включает сцена
 ## scenes/showcase.tscn. Волчьи ветки не удалены — только спрятаны за проверкой.
 @export var showcase_knights: bool = false
-## Порядок и подписи моделей-кандидатов на полигоне (совпадает с tools/glb_stats).
-## Первые четыре — кандидаты рыцаря, приведённые к единым 2 м для честного сравнения
-## формы; последняя фигура — волк TRELLIS.2 в игровом размере (до кончиков ушей),
-## со скелетной анимацией (Idle в цикле).
+## Полигон показывает только модели, собранные по пайплайну TRELLIS.2 (см. AGENTS.md):
+## рыцарь-кандидат, приведённый к 2 м для сравнения формы, и волк в игровом размере
+## (до кончиков ушей) со скелетной анимацией (Idle в цикле).
 const SHOWCASE_MODELS: Array[String] = [
     "res://assets/models/knight_trellis2.glb",
-    "res://assets/models/knight_sf3d.glb",
-    "res://assets/models/knight_triposr.glb",
-    "res://assets/models/knight_blender.glb",
     "res://assets/models/wolf_trellis2_anim.glb",
 ]
 ## Подписи над фигурами (совпадают по порядку с SHOWCASE_MODELS).
-const SHOWCASE_LABELS: Array[String] = ["TRELLIS.2", "SF3D", "TripoSR", "Blender", "Wolf TRELLIS.2"]
-## Ожидаемая высота каждой фигуры, м: рыцари выровнены по 2 м, волк — в игровом размере.
-const SHOWCASE_HEIGHTS: Array[float] = [2.0, 2.0, 2.0, 2.0, 0.935]
+const SHOWCASE_LABELS: Array[String] = ["Knight TRELLIS.2", "Wolf TRELLIS.2"]
+## Ожидаемая высота каждой фигуры, м: рыцарь приведён к 2 м, волк — в игровом размере.
+const SHOWCASE_HEIGHTS: Array[float] = [2.0, 0.935]
 ## Зазор подписи над макушкой фигуры: текст парит над головой/шлемом.
 const SHOWCASE_LABEL_GAP: float = 0.35
 const SHOWCASE_START_Z: float = 12.0
@@ -108,7 +104,7 @@ func _ready() -> void:
 
 func _start_status_text() -> String:
     if showcase_knights:
-        return "Полигон: обойдите модели — рыцари TRELLIS.2, SF3D, TripoSR, Blender и волк Wolf TRELLIS.2."
+        return "Полигон: обойдите модели — рыцарь Knight TRELLIS.2 и волк Wolf TRELLIS.2."
     return "Северный тракт. Волк ждёт впереди — ЛКМ или J для удара."
 
 
