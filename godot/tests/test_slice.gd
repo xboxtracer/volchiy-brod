@@ -307,8 +307,11 @@ func _check_skeletal_animation() -> void:
         return
     var player_skeleton: Skeleton3D = player_skeletons[0]
     var wolf_skeleton: Skeleton3D = wolf_skeletons[0]
-    _check(player_skeleton.get_bone_count() == 17 and player_skeleton.find_bone("hand.R") >= 0,
-        "воин: 17 костей, есть hand.R")
+    _check(player_skeleton.get_bone_count() == 21 and player_skeleton.find_bone("hand.R") >= 0,
+        "воин: 21 кость, есть hand.R")
+    _check(player_skeleton.find_bone("clavicle.L") >= 0 and player_skeleton.find_bone("clavicle.R") >= 0
+        and player_skeleton.find_bone("toe.L") >= 0 and player_skeleton.find_bone("toe.R") >= 0,
+        "воин: есть ключицы и пальцы стоп (clavicle.L/R, toe.L/R)")
     _check(wolf_skeleton.get_bone_count() == 19 and wolf_skeleton.find_bone("tail.tip") >= 0,
         "волк: 19 костей, есть tail.tip")
 
