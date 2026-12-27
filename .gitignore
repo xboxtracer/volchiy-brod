@@ -13,3 +13,15 @@ __pycache__/
 .DS_Store
 Thumbs.db
 desktop.ini
+
+# Unreal Engine (генерируется сборкой/редактором, в git не храним)
+/unreal/VolchiyBrodUe/Binaries/
+/unreal/VolchiyBrodUe/Intermediate/
+/unreal/VolchiyBrodUe/Saved/
+/unreal/VolchiyBrodUe/DerivedDataCache/
+/unreal/VolchiyBrodUe/.vs/
+*.VC.db
+*.opensdf
+*.sdf
+*.sln
+*.suo

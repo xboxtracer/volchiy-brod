@@ -11,16 +11,36 @@ Godot-срез при этом остаётся рабочим эталоном:
 
 | Компонент | Состояние |
 |---|---|
-| Unreal Engine 5.9 | **не установлен** (на C:, D:, E: нет `UnrealEditor.exe`) |
-| Epic Games Launcher | **не установлен** (`%LOCALAPPDATA%\Programs` и `%PROGRAMDATA%\Epic` пусты) |
-| Visual Studio | **Build Tools 2022 17.14.38010.16**, `D:\VS2022BT`; MSVC `14.44.35207` (`cl.exe`), Windows SDK `10.0.26100` — C++-тулчейн для UE 5.9 готов, полная IDE не нужна |
-| Диски | C: 24,2 ГБ, D: 92,6 ГБ, E: 56,0 ГБ свободно |
-| ОЗУ / CPU / GPU | 16 ГБ / Ryzen 5 3600 6c/12t / RTX 3080 10 ГБ |
+| Unreal Engine 5.9 | **установлен** — `D:\Epic Games\UE_5.9`, `5.9.0-61469031+++UE5+Release-5.9`; `UnrealEditor-Cmd.exe`, `PythonScriptPlugin`, Interchange, ModelingTools на месте |
+| Epic Games Launcher | установлен (вход в Epic-аккаунт и EULA выполнены пользователем 27.12.2026) |
+| Visual Studio | **Build Tools 2022 17.14.38010.16**, `D:\VS2022BT`; MSVC `14.44.35207` (`cl.exe`), Windows SDK `10.0.26100` — C++-тулчейн для UE 5.9 готов |
+| Диски | C: 48,6 / D: 60,1 / E: 56,0 ГБ свободно |
+| ОЗУ / CPU / GPU | 15,9 ГБ (свободно ~6,6) / Ryzen 5 3600 6c/12t / RTX 3080 10 ГБ |
 
-Установка UE и принятие EULA — **только вручную пользователем** (агент не может войти в
-Epic-аккаунт). Нужно: лаунчер и движок на `E:` или `D:\Epic Games`, проект и
-`DerivedDataCache` — на `D:`, на `C:` оставить не меньше 20 ГБ. Минимально нужно ~95 ГБ
-суммарно (движок + VS-компоненты + проект + DDC).
+Гейт пройден 27.12.2026: проект `unreal/VolchiyBrodUe` собран (`Result: Succeeded`), headless
+Python работает (`Success - 0 error(s)`, пик физической памяти ~1,8 ГиБ, Interchange и AssetTools
+доступны). Установка движка и вход в Epic-аккаунт — руками пользователя.
+
+### Обход `NetFxSDK` (без прав администратора)
+
+UBT требует «.NET Framework SDK» только потому, что editor-таргет тянет модуль `SwarmInterface`
+(`Engine/Source/Editor/SwarmInterface/SwarmInterface.Build.cs`, строки 28–34: бросает исключение,
+если `Target.WindowsPlatform.NetFxSdkDir == null`). На машине нет ни ключа `NETFXSDK` в реестре,
+ни `metahost.h`/`mscoree.lib`. Но `MicrosoftPlatformSDK.TryGetNetFxSdkInstallDir` принимает каталог
+**из реестра без проверки файлов** и читает в том числе `HKCU`. Поэтому достаточно (без админа):
+
+```powershell
+$dir = 'C:\Users\Overlord\Tools\NetFxSDK\4.6.2'
+New-Item -ItemType Directory -Force -Path "$dir\Include\um","$dir\Lib\um\x64" | Out-Null
+$key = 'HKCU:\SOFTWARE\Microsoft\Microsoft SDKs\NETFXSDK\4.6.2'
+New-Item -Path $key -Force | Out-Null
+Set-ItemProperty -Path $key -Name 'KitsInstallationFolder' -Value $dir
+```
+
+Установленный движок поставляется с уже собранными модулями, поэтому `SwarmInterface` не
+пересобирается — проверка правил проходит, реальные заголовки не нужны. Правильное лечение (если
+когда-нибудь понадобится полная сборка движка из исходников) — поставить .NET Framework 4.6.2+
+Developer Pack.
 
 ## 1. Что переносится, а что пишется заново
 
