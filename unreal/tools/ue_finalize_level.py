@@ -186,6 +186,16 @@ def run():
                     pass
         report["assigned"].append("ridges:%d" % ridges)
 
+    # Защита: без открытой карты save_map затрёт Main пустым миром
+    # (в headless-режиме карта не загружается автоматически). Не сохраняем,
+    # если не нашли рельеф — пусть лучше упадёт понятной ошибкой.
+    if terrain is None:
+        report["errors"].append(
+            "нет актёра %s: карта не открыта, сохранение пропущено" % TERRAIN_LABEL
+        )
+        _log("итог: %s" % json.dumps(report, ensure_ascii=False))
+        return report
+
     try:
         world = unreal.EditorLevelLibrary.get_editor_world()
         saved = unreal.EditorLoadingAndSavingUtils.save_map(world, MAP_PATH)

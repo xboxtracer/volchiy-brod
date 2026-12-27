@@ -96,6 +96,12 @@ public:
 	/** Текущее состояние для проверок: [moving, sprinting, attack_active, clip]. */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy|Debug") FString DebugState() const;
 
+	/** Смещение кости головы от корня актора (UE, см) — для проверки ориентации меша. */
+	UFUNCTION(BlueprintCallable, Category = "Volchiy|Debug") FVector DebugHeadOffset() const;
+
+	/** Куда смотрит меш: носок минус стопа (мировые координаты, см). */
+	UFUNCTION(BlueprintCallable, Category = "Volchiy|Debug") FVector DebugFacingVector() const;
+
 	/** Сообщить, что цель мертва (godot: enemy.get("dead")). */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy") void SetCombatTargetDead(bool bIsDead) { bCombatTargetDead = bIsDead; }
 
@@ -140,7 +146,7 @@ public:
 	/** Минимальная дистанция до живого волка (godot WOLF_MIN_DISTANCE). */
 	UPROPERTY(EditAnywhere, Category = "Volchiy") float WolfMinDistance = 0.95f;
 	/** Доворот меша вокруг Z: у меша пайплайна «перёд» — +godot z (см. журнал). */
-	UPROPERTY(EditAnywhere, Category = "Volchiy") float MeshYawOffsetDeg = 0.0f;
+	UPROPERTY(EditAnywhere, Category = "Volchiy") float MeshYawOffsetDeg = -90.0f;
 
 	UCapsuleComponent* GetCapsule() const { return Capsule; }
 	USkeletalMeshComponent* GetHeroMesh() const { return HeroMesh; }

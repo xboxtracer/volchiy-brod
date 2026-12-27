@@ -107,6 +107,26 @@ FVector2D AVolchiyTerrain::ResolvePositionGodot(FVector2D Point, float Radius) c
 	return Result;
 }
 
+bool AVolchiyTerrain::IsFreeGodot(FVector2D Point, float Radius) const
+{
+	// Порт godot world_chunk.gd:is_free.
+	if (FMath::Abs(Point.X) > WalkLimitM || FMath::Abs(Point.Y) > WalkLimitM)
+	{
+		return false;
+	}
+	for (const FVolchiyObstacle& Obstacle : Obstacles)
+	{
+		const float Dx = Point.X - Obstacle.X;
+		const float Dz = Point.Y - Obstacle.Z;
+		const float MinDistance = Obstacle.Radius + Radius;
+		if (Dx * Dx + Dz * Dz < MinDistance * MinDistance)
+		{
+			return false;
+		}
+	}
+	return true;
+}
+
 bool AVolchiyTerrain::RebuildFromWorldJson()
 {
 	const FString Path = ResolvedJsonPath();
@@ -270,25 +290,37 @@ bool AVolchiyTerrain::RebuildFromWorldJson()
 		   TEXT("[Volchiy] рельеф собран: %d вершин, %d треугольников, %d препятствий, walk_limit=%.1f из %s"),
 		   VertexCount, Triangles.Num() / 3, Obstacles.Num(), WalkLimitM, *Path);
 
-	// Старт героя (godot starts.player = [x, z]).
+	// Старт героя (godot starts.player = [x, z]) и волка (starts.wolf).
 	bHasPlayerStart = false;
+	bHasWolfStart = false;
 	const TSharedPtr<FJsonObject>* StartsObj = nullptr;
 	if (Root->TryGetObjectField(TEXT("starts"), StartsObj))
 	{
-		const TArray<TSharedPtr<FJsonValue>>* PlayerStart = nullptr;
-		if ((*StartsObj)->TryGetArrayField(TEXT("player"), PlayerStart) && PlayerStart->Num() >= 2)
+		auto ReadStart = [&](const TCHAR* Key, FVector2D& Out, bool& bHas)
 		{
-			PlayerStartGodot = FVector2D(
-				static_cast<float>((*PlayerStart)[0]->AsNumber()),
-				static_cast<float>((*PlayerStart)[1]->AsNumber()));
-			bHasPlayerStart = true;
-			UE_LOG(LogTemp, Display, TEXT("[Volchiy] старт героя (godot): %.3f, %.3f"),
-				   PlayerStartGodot.X, PlayerStartGodot.Y);
-		}
+			const TArray<TSharedPtr<FJsonValue>>* Value = nullptr;
+			if ((*StartsObj)->TryGetArrayField(Key, Value) && Value->Num() >= 2)
+			{
+				Out = FVector2D(
+					static_cast<float>((*Value)[0]->AsNumber()),
+					static_cast<float>((*Value)[1]->AsNumber()));
+				bHas = true;
+			}
+		};
+		ReadStart(TEXT("player"), PlayerStartGodot, bHasPlayerStart);
+		ReadStart(TEXT("wolf"), WolfStartGodot, bHasWolfStart);
+		UE_LOG(LogTemp, Display,
+			   TEXT("[Volchiy] старт героя: %s, старт волка: %s"),
+			   bHasPlayerStart ? *PlayerStartGodot.ToString() : TEXT("нет"),
+			   bHasWolfStart ? *WolfStartGodot.ToString() : TEXT("нет"));
 	}
 	if (!bHasPlayerStart)
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Volchiy] в world.json нет starts.player"));
+	}
+	if (!bHasWolfStart)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Volchiy] в world.json нет starts.wolf"));
 	}
 	return true;
 }

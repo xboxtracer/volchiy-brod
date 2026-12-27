@@ -10,6 +10,7 @@
 #include "EngineUtils.h"
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
+#include "Game/VolchiyCoords.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "InputAction.h"
@@ -20,23 +21,6 @@
 
 namespace
 {
-// В godot-коде все скорости/расстояния в метрах; наружу отдаём сантиметры UE.
-constexpr float MetersToCm = 100.0f;
-constexpr float CmToMeters = 0.01f;
-
-/** Порт godot lerp_angle для градусов: линейная интерполяция с учётом намотки. */
-float LerpAngleDeg(float Current, float Target, float Alpha)
-{
-	const float Delta = FMath::FindDeltaAngleDegrees(Current, Target);
-	return Current + Delta * Alpha;
-}
-
-/** Обратное отображение: UE-локация -> godot (x, z) в метрах. UE X = -gz, UE Y = gx. */
-FVector2D GodotXZFromUe(const FVector& Location)
-{
-	return FVector2D(Location.Y * CmToMeters, -Location.X * CmToMeters);
-}
-
 /** Атрибут InputAction для создания объекта в рантайме (без ассетов). */
 UInputAction* MakeAction(UObject* Outer, const FName Name, EInputActionValueType Type)
 {
@@ -45,6 +29,8 @@ UInputAction* MakeAction(UObject* Outer, const FName Name, EInputActionValueType
 	return Action;
 }
 } // namespace
+
+using namespace Volchiy;
 
 AVolchiyHero::AVolchiyHero()
 {
@@ -316,6 +302,10 @@ void AVolchiyHero::Tick(float DeltaSeconds)
 void AVolchiyHero::Advance(float DeltaSeconds)
 {
 	HurtLeft = FMath::Max(0.0f, HurtLeft - DeltaSeconds);
+	if (AActor* TargetActor = CombatTarget.Get())
+	{
+		bCombatTargetDead = IVolchiyCombatTarget::Execute_IsDead(TargetActor);
+	}
 	if (bDead)
 	{
 		UpdateAnimation();
@@ -717,6 +707,25 @@ void AVolchiyHero::DebugSetSprint(bool bSprint)
 bool AVolchiyHero::DebugAttack()
 {
 	return TryAttack();
+}
+
+FVector AVolchiyHero::DebugHeadOffset() const
+{
+	if (!HeroMesh)
+	{
+		return FVector::ZeroVector;
+	}
+	return HeroMesh->GetBoneLocation(TEXT("head")) - GetActorLocation();
+}
+
+FVector AVolchiyHero::DebugFacingVector() const
+{
+	if (!HeroMesh)
+	{
+		return FVector::ZeroVector;
+	}
+	// Носок минус стопа: направление «взгляда» меша в мире.
+	return HeroMesh->GetBoneLocation(TEXT("toe_L")) - HeroMesh->GetBoneLocation(TEXT("foot_L"));
 }
 
 FString AVolchiyHero::DebugState() const

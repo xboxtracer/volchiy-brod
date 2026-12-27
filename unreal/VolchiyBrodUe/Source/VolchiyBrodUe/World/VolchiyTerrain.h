@@ -68,6 +68,13 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Volchiy")
 	FVector2D ResolvePositionGodot(FVector2D Point, float Radius) const;
 
+	/**
+	 * Свободна ли точка: внутри границы участка и вне всех кругов препятствий —
+	 * порт godot `world_chunk.gd:is_free`.
+	 */
+	UFUNCTION(BlueprintCallable, Category = "Volchiy")
+	bool IsFreeGodot(FVector2D Point, float Radius) const;
+
 	/** Сколько препятствий загружено (ель/валуны/костёр). */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy")
 	int32 GetObstacleCount() const { return Obstacles.Num(); }
@@ -76,9 +83,17 @@ public:
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy")
 	FVector2D PlayerStartGodot = FVector2D::ZeroVector;
 
+	/** Точка старта волка в координатах Godot (метры). */
+	UPROPERTY(VisibleAnywhere, Category = "Volchiy")
+	FVector2D WolfStartGodot = FVector2D::ZeroVector;
+
 	/** Задан ли в world.json старт героя. */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy")
 	bool HasPlayerStart() const { return bHasPlayerStart; }
+
+	/** Задан ли в world.json старт волка. */
+	UFUNCTION(BlueprintCallable, Category = "Volchiy")
+	bool HasWolfStart() const { return bHasWolfStart; }
 	/** Пересобрать рельеф из world.json. Возвращает false и пишет причину в лог. */
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Volchiy")
 	bool RebuildFromWorldJson();
@@ -115,4 +130,6 @@ private:
 	// Сохраняется вместе с актёром (иначе после загрузки карты флаг теряется).
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy")
 	bool bHasPlayerStart = false;
+	UPROPERTY(VisibleAnywhere, Category = "Volchiy")
+	bool bHasWolfStart = false;
 };

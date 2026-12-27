@@ -86,6 +86,12 @@ def _pie_world():
 def enter_pawn(_):
     CTX["hero"] = hero()
     CTX["terrain"] = terrain()
+    # Волка из GameMode-спавна останавливаем: тест героя не должен получать урон.
+    world = _pie_world()
+    if world is not None:
+        for w in unreal.GameplayStatics.get_all_actors_of_class(world, unreal.VolchiyWolf):
+            w.set_target(None)
+            w.set_actor_tick_enabled(False)
     check("pawn существует", CTX["hero"] is not None)
     check("рельеф найден", CTX["terrain"] is not None)
     if CTX["hero"] is not None:
@@ -132,6 +138,15 @@ def verify_walk(_):
     check("шаг: клип Walk", clip_of(hero_) == "Walk", clip_of(hero_))
     check("шаг: высота на рельефе",
           abs(gy - CTX["terrain"].height_at_godot(gx, gz)) < 0.05, "%.3f" % gy)
+    # Ориентация меша: носок должен смотреть вперёд (по +forward), а не вбок/назад.
+    face = hero_.debug_facing_vector()
+    fwd = hero_.get_actor_forward_vector()
+    right = hero_.get_actor_right_vector()
+    fdot = face.x * fwd.x + face.y * fwd.y + face.z * fwd.z
+    rdot = face.x * right.x + face.y * right.y + face.z * right.z
+    check("шаг: меш смотрит вперёд (носок впереди)",
+          fdot > 0.0 and abs(fdot) > abs(rdot),
+          "fwd=%.1f right=%.1f см" % (fdot, rdot))
     CTX["walk_dist"] = moved
     CTX["hero"].debug_set_move(0.0, 0.0)
 

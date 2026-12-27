@@ -14,6 +14,18 @@
 - `tools/ue_import_glb.py` — импорт GLB через Interchange (параметры через переменные среды).
 - `tools/ue_inspect_assets.py` — отчёт по импортированным ассетам (классы, скелеты, клипы).
 - `tools/inspect_glb.py` — чистый Python: кости/клипы/треугольники прямо из `.glb` (без движка).
+- `tools/godot_rng.py`, `tools/world_gen.py` — перенос RNG и генератора мира Godot → `Data/world.json`.
+- `tools/ue_build_level.py` — сборка `/Game/Maps/Main`: рельеф, лес/валуны/лагерь/хребты, свет,
+  дальняя земля, `PlayerStart` (godot `starts.player`).
+- `tools/ue_finalize_level.py` — назначение материалов рельефа и дальней земли.
+- `tools/ue_capture.py` — скриншоты редакторского вьюпорта (без RHI не работает).
+- `tools/ue_capture_play.py` — скриншоты **игрового вида** из PIE (ракурсы вокруг героя + duel-фаза
+  с волком для проверки ориентации мешей).
+- `tools/ue_test_hero.py` — паритетный тест героя в PIE (движение, спринт, граница, удар, урон).
+- `tools/ue_test_wolf.py` — паритетный тест волка в PIE (агро, погоня, стоп, удар, кулдаун, смерть).
+- `tools/ue_probe_mesh_axis.py` — разведка осей импортированной модели (габариты, кости, сокеты).
+- `tools/ue_probe_level.py`, `ue_probe_actors.py`, `ue_probe_terrain.py`, `ue_api_probe.py` — разведка
+  уровня/актёров/свойств и Python-API движка.
 
 ## Импорт моделей (этап 1)
 
@@ -63,8 +75,45 @@ $proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
 `5.9.0-61469031+++UE5+Release-5.9`, пик физической памяти ~1,8 ГиБ (Interchange и AssetTools доступны).
 Подробности обхода требования `NetFxSDK` — в [../docs/ue-migration-plan.md](../docs/ue-migration-plan.md).
 
+## Участок, герой и проверки
+
+```powershell
+$ue = 'D:\Epic Games\UE_5.9'
+$proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
+
+# Генератор мира -> Data/world.json (RNG Godot)
+python unreal\tools\world_gen.py
+
+# Сборка уровня (нужен -allowcommandletrendering, иначе падает)
+& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $proj -allowcommandletrendering `
+    -run=PythonScript "-script=$((Resolve-Path 'unreal\tools\ue_build_level.py').Path)" `
+    -unattended -nopause -nosplash -nullrhi -stdout
+& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $proj -allowcommandletrendering `
+    -run=PythonScript "-script=$((Resolve-Path 'unreal\tools\ue_finalize_level.py').Path)" `
+    -unattended -nopause -nosplash -nullrhi -stdout
+```
+
+Съёмка игрового вида и паритетный тест героя идут в **полноценном редакторе** (нужен RHI):
+скрипт запускается через `Content/Python/init_unreal.py` по переменной `VB_CAPTURE_SCRIPT`.
+
+```powershell
+$env:VB_CAPTURE_SCRIPT = (Resolve-Path 'unreal\tools\ue_test_hero.py').Path
+$env:VB_SHOT_DIR = "$env:TEMP\opencode\ue_shots"
+Start-Process "$ue\Engine\Binaries\Win64\UnrealEditor.exe" `
+    -ArgumentList @($proj,'-nosplash','-windowed','-ResX=1280','-ResY=720')
+# результаты: $env:VB_SHOT_DIR\ue_test_hero.json (проверки) или ue_capture_play.json (кадры)
+```
+
 ## Статус
 
-Этап 0 (гейт) пройден: UE 5.9.0 установлен, проект создан и собирается, headless-автоматизация
-работает. Дальше — этап 1: импорт GLB (Interchange), скелеты/клипы, ретаргет, участок 64×64 м.
+- **Этап 0 (гейт)** пройден: UE 5.9.0 установлен, проект собирается, headless-автоматизация работает.
+- **Этап 1 (импорт и мир)** пройден: 11 GLB → скелеты/клипы/меши; `Data/world.json` из RNG Godot;
+  уровень `/Game/Maps/Main` (рельеф 9409 вершин, 66 проп-актёров, свет, дальняя земля).
+- **Этап 2 (герой)** пройден: `APawn`-герой с камерой `camera_rig`, Enhanced Input, удар с
+  aim-assist, anim-стейт-машина; паритетный тест `ue_test_hero.py` — 24/24 ок.
+- **Этап 3 (волк)** пройден: `AVolchiyWolf` (порт `wolf.gd`: idle/chase/windup/recover/dead,
+  агро 20 м, стоп 1.9 м, кулдаун, урон 18), связка герой↔волк в `GameMode`; `MeshYawOffsetDeg=-90`
+  выправил ориентацию мешей (GLB смотрят вбок); тест `ue_test_wolf.py` — 19/19 ок,
+  `ue_test_hero.py` — 25/25 ок.
+- Дальше — этап 4: мета-системы (сохранения v1, HUD UMG, звук), затем ISM-трава, Lumen/Nanite и упаковка.
 Godot-срез (`godot/`) остаётся замороженным эталоном для сравнения.

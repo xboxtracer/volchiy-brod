@@ -50,6 +50,28 @@ def _hero():
     return pawn
 
 
+def _wolf():
+    world = _pie_world()
+    if world is None:
+        return None
+    actors = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.VolchiyWolf)
+    return actors[0] if actors else None
+
+
+def _place_duel():
+    """Поставить волка перед камерой героя и заморозить — для проверки ориентации."""
+    hero = _hero()
+    wolf = _wolf()
+    if hero is None or wolf is None:
+        return False
+    wolf.set_actor_tick_enabled(False)
+    hero.set_camera_yaw(0.0)
+    loc = hero.get_actor_location()
+    # Камера при yaw=0 стоит «за» героем и смотрит в +X.
+    wolf.set_actor_location(unreal.Vector(loc.x + 520.0, loc.y, loc.z), False, False)
+    return True
+
+
 def _shot(name):
     path = os.path.join(SHOT_DIR, "play_%s.png" % name)
     unreal.AutomationLibrary.take_high_res_screenshot(
@@ -146,6 +168,25 @@ def _tick_body():
             return
         if hero is not None:
             _describe_hero()
+        # Дополнительно: волк перед камерой в четырёх разворотах (ориентация меша).
+        if _place_duel():
+            _phase["state"] = "duel"
+            _phase["index"] = 0
+            _phase["wait"] = 30
+        else:
+            REPORT["errors"].append("duel: нет волка или героя")
+            _phase["state"] = "done"
+            _phase["wait"] = 60
+        return
+    if state == "duel":
+        if _phase["index"] < 4:
+            wolf = _wolf()
+            if wolf is not None:
+                wolf.set_actor_rotation(unreal.Rotator(yaw=_phase["index"] * 90.0), False)
+            _shot("duel_%d" % _phase["index"])
+            _phase["index"] += 1
+            _phase["wait"] = 30
+            return
         _phase["state"] = "done"
         _phase["wait"] = 60
         return

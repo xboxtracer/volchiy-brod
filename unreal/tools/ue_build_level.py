@@ -138,9 +138,18 @@ def build():
     log("world.json: seed=%s quality=%s props=%d"
         % (world.get("seed"), world.get("quality"), len(world.get("props", []))))
 
-    # Новая карта вместо старой.
-    unreal.EditorLoadingAndSavingUtils.new_blank_map(True)
+    # Карта: если уже существует — открываем её и чистим; иначе создаём пустую.
+    # new_blank_map поверх уже загруженной Main конфликтует по имени пакета и
+    # сохраняет пустую карту (проверено ue_probe_map.py: total=0).
     actor_subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
+    if unreal.EditorAssetLibrary.does_asset_exist(MAP_PATH):
+        unreal.EditorLoadingAndSavingUtils.load_map(MAP_PATH)
+        for existing in actor_subsystem.get_all_level_actors():
+            actor_subsystem.destroy_actor(existing)
+        log("карта открыта и очищена: %s" % MAP_PATH)
+    else:
+        unreal.EditorLoadingAndSavingUtils.new_blank_map(False)
+        log("карта создана заново: %s" % MAP_PATH)
 
     terrain_material = find_terrain_material()
 
@@ -171,6 +180,10 @@ def build():
             ground.static_mesh_component.set_static_mesh(plane)
             ground.set_actor_scale3d(unreal.Vector(size_cm / 100.0, size_cm / 100.0, 1.0))
             ground.static_mesh_component.set_cast_shadow(False)
+            # Материал дальней земли, если он уже создан (иначе — финализация в редакторе).
+            ground_material = unreal.EditorAssetLibrary.load_asset("/Game/World/M_FarGround")
+            if ground_material is not None:
+                ground.static_mesh_component.set_material(0, ground_material)
             log("дальняя земля: %.0f x %.0f м на Z=%.1f м" % (
                 float(far.get("size", 420.0)), float(far.get("size", 420.0)),
                 float(far.get("y", 0.0))))
