@@ -156,6 +156,7 @@ namespace VolchiySettings
 			Preset.ShadowSplit3 = 0.55f;
 			Preset.FogDensity = 0.013f;
 			Preset.CameraFar = 140.0f;
+			Preset.ScalabilityLevel = 0; // Low
 		}
 		else if (Id == TEXT("high"))
 		{
@@ -171,6 +172,7 @@ namespace VolchiySettings
 			Preset.ShadowSplit3 = 0.62f;
 			Preset.FogDensity = 0.009f;
 			Preset.CameraFar = 230.0f;
+			Preset.ScalabilityLevel = 3; // Epic
 		}
 		return Preset; // low/high переопределили; иначе остаётся medium
 	}

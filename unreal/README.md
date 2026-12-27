@@ -121,6 +121,25 @@ $proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
 шины = `slider²`, звук играется с `VolumeMultiplier = Master × Bus × jitter`, пул 6 боевых +
 2 UI-плеера, вариант не повторяет предыдущий. Добавление/`ducking` нет — как в Godot.
 
+## Подача сцены (этап 5)
+
+- **Листва профиля «high»** — `AVolchiyFoliage`: два `UInstancedStaticMeshComponent` (трава 620
+  инстансов, папоротник 140), трансформы из `Data/foliage.json` (пишет
+  `world_gen.py --foliage-out`). Видимость переключает `ApplyQuality`: листва есть только на
+  качестве «high», как `world_chunk.gd:set_quality`. Высокодетальные ели/валуны (`tree`/`detail`)
+  ставятся обычными статик-меш-актёрами.
+- **Материал листвы** — `M_Foliage` (двусторонний, шероховатость 0,96), создаёт `ue_finalize_level.py`.
+- **Свет, небо, туман, постэффекты** — `ue_build_level.py:_build_environment` переносит блок
+  `environment` из `world.json`: солнце-атмосфера (`set_atmosphere_sun_light`), realtime-`SkyLight`
+  с яркостью `ambient_light_energy`, `SkyAtmosphere`, `ExponentialHeightFog` с цветом рассеяния и
+  unbound-`PostProcessVolume` (Lumen GI + отражения, свечение off, экспозиция bias 0 / EV100
+  через `VB_EXPOSURE_MIN/MAX/BIAS`).
+- **Масштабируемость** — вместо «Низкая/Средняя/Высокая» группы UE `sg.*` (уровень 0/1/3 в
+  `FVolchiyQualityPreset.ScalabilityLevel`), плюс прежние cvars (масштаб, MSAA, тени, дальность).
+- **Nanite** — включён у статики леса/валунов (`ue_finalize_level.py:ensure_nanite`; Interchange
+  уже собирает Nanite-данные при импорте). Скелетные меши и листва-ISM не трогаются.
+- Проверка подачи — `ue_test_render.py` (36/36 ок).
+
 ## Сохранения и настройки (этап 4)
 
 Формат v1 — порт `godot/scripts/save_system.gd`: слоты `Saved/SaveGames/slot_1.json` и
@@ -148,5 +167,11 @@ $proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
   (`VolchiyHud`: полоски, состояния волка, баннеры, FPS, громкости/качество/разрешение/автосейв),
   пресеты `quality.gd`; тест `ue_test_meta.py` — 62/62 ок, `ue_test_wolf.py` — 19/19 ок,
   `ue_test_hero.py` — 25/25 ок.
-- Дальше — этап 5: ISM-трава/папоротники, затем этап 6 (Lumen/Nanite) и этап 7 (упаковка).
+- **Этап 5 (рендер и подача)** пройден: листва «high» (`AVolchiyFoliage`, трава 620 / папоротник
+  140), материал `M_Foliage`, свет/небо/атмосфера/туман/постэффекты из `world.json` (Lumen GI и
+  отражения, свечение off), Nanite у статики леса/валунов, масштабируемость через `sg.*`
+  (`ScalabilityLevel` 0/1/3); уровень — 89 актёров; тест `ue_test_render.py` — 36/36 ок,
+  регрессия 25/25, 19/19, 62/62.
+- Дальше — этап 6 (проверки и замеры: `RunUAT BuildCookRun` Shipping, кадры 1920×1080/2560×1440,
+  FPS/1% low/VRAM, размер и время cook) и этап 7 (отчёт и решение).
 Godot-срез (`godot/`) остаётся замороженным эталоном для сравнения.

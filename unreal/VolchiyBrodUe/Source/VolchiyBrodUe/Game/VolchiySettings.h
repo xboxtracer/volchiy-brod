@@ -25,6 +25,9 @@ struct FVolchiyQualityPreset
 	float ShadowSplit3 = 0.55f;
 	float FogDensity = 0.011f;
 	float CameraFar = 180.0f; // метры (как в Godot)
+	// Уровень групп масштабируемости UE (sg.*): 0 Low, 1 Medium, 2 High, 3 Epic.
+	// Заменяет прежние «Низкая/Средняя/Высокая» из quality.gd (см. этап 5).
+	int32 ScalabilityLevel = 1;
 };
 
 /**

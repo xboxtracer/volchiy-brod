@@ -164,6 +164,54 @@ def _find_actor(label):
     return None
 
 
+NANITE_MODELS = ("fir", "fir_variant1", "fir_variant2", "rock",
+                 "rock_variant1", "rock_variant2")
+
+
+def ensure_nanite():
+    """Включить Nanite у статики леса и валунов (этап 5).
+
+    Godot-эталон Nanite не использует — это улучшение UE: плотная геометрия рисуется
+    без LOD и поп-ина. Скелетные меши (герой/волк/рыцарь) и листва (grass/fern — ISM)
+    пропускаются. Требует полноценный редактор (StaticMeshEditorSubsystem).
+    """
+    subsystem = unreal.get_editor_subsystem(unreal.StaticMeshEditorSubsystem)
+    if subsystem is None:
+        return ["нет StaticMeshEditorSubsystem — нужен полноценный редактор"]
+    done = []
+    for key in NANITE_MODELS:
+        folder = "/Game/Models/%s/StaticMeshes" % key
+        for asset_path in unreal.EditorAssetLibrary.list_assets(folder, recursive=False):
+            data = unreal.EditorAssetLibrary.find_asset_data(asset_path)
+            if not data or str(data.asset_class_path.asset_name) != "StaticMesh":
+                continue
+            mesh = unreal.EditorAssetLibrary.load_asset(asset_path)
+            if mesh is None:
+                continue
+            try:
+                if bool(mesh.has_valid_nanite_data()):
+                    done.append("%s(уже)" % key)
+                    continue
+                settings = subsystem.get_nanite_settings(mesh)
+                settings.set_editor_property("enabled", True)
+                subsystem.set_nanite_settings(mesh, settings, True)
+                unreal.EditorAssetLibrary.save_loaded_asset(mesh)
+                if have_nanite(mesh):
+                    done.append("%s(вкл)" % key)
+                else:
+                    done.append("%s(не собралось)" % key)
+            except Exception as exc:  # noqa: BLE001
+                done.append("%s!%s" % (key, exc))
+    return done
+
+
+def have_nanite(mesh):
+    try:
+        return bool(mesh.has_valid_nanite_data())
+    except Exception:  # noqa: BLE001
+        return False
+
+
 def run():
     """Создать материалы, назначить их актёрам и сохранить карту."""
     report = {"materials": [], "assigned": [], "errors": []}
@@ -234,6 +282,13 @@ def run():
             report["errors"].append("foliage assign: %s" % exc)
     elif foliage is None:
         report["errors"].append("нет актёра %s" % FOLIAGE_LABEL)
+
+    # Nanite у статики леса/валунов (этап 5).
+    try:
+        report["nanite"] = ensure_nanite()
+        _log("Nanite: %s" % ", ".join(report["nanite"]))
+    except Exception as exc:  # noqa: BLE001
+        report["errors"].append("nanite: %s" % exc)
 
     # Защита: без открытой карты save_map затрёт Main пустым миром
     # (в headless-режиме карта не загружается автоматически). Не сохраняем,

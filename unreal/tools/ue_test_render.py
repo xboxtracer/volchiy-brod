@@ -98,6 +98,59 @@ def enter_startup(_):
     check("пропы мира и high detail размещены (>= 70)",
           len(props) >= 70, len(props))
 
+    # Свет, небо, туман, постеффекты (этап 5).
+    suns = _actors(unreal.DirectionalLight)
+    skylights = _actors(unreal.SkyLight)
+    skies = _actors(unreal.SkyAtmosphere)
+    fogs = _actors(unreal.ExponentialHeightFog)
+    volumes = _actors(unreal.PostProcessVolume)
+    check("солнце одно", len(suns) == 1, len(suns))
+    check("SkyLight один", len(skylights) == 1, len(skylights))
+    check("SkyAtmosphere одна", len(skies) == 1, len(skies))
+    check("туман один", len(fogs) == 1, len(fogs))
+    check("постэффекты: одна unbound-сфера", len(volumes) == 1, len(volumes))
+    if suns:
+        sunny = bool(suns[0].light_component.get_editor_property("atmosphere_sun_light"))
+        check("солнце помечено как солнце атмосферы", sunny)
+    if skylights:
+        rtc = bool(skylights[0].light_component.get_editor_property("real_time_capture"))
+        check("SkyLight: realtime-захват неба", rtc)
+    if volumes:
+        volume = volumes[0]
+        check("PostProcessVolume unbound", bool(volume.get_editor_property("unbound")))
+        pp = volume.get_editor_property("settings")
+        check("постэффекты: Lumen GI",
+              pp.get_editor_property("dynamic_global_illumination_method")
+              == unreal.DynamicGlobalIlluminationMethod.LUMEN,
+              pp.get_editor_property("dynamic_global_illumination_method"))
+        check("постэффекты: Lumen отражения",
+              pp.get_editor_property("reflection_method") == unreal.ReflectionMethod.LUMEN,
+              pp.get_editor_property("reflection_method"))
+        check("постэффекты: свечение выключено (как в Godot)",
+              abs(float(pp.get_editor_property("bloom_intensity"))) < 1e-4,
+              pp.get_editor_property("bloom_intensity"))
+    if fogs:
+        density = float(fogs[0].component.get_editor_property("fog_density"))
+        check("туман: плотность из пресета (0.009..0.013)",
+              0.008 < density < 0.014, density)
+
+    # Nanite у статики (лес, валуны) — проверяем по мешам, назначенным актёрам уровня
+    # (они уже загружены; прямой load_asset сразу после старта редактора гоняется с
+    # реестром ассетов и может вернуть None).
+    nanite_names = []
+    for actor in props:
+        try:
+            mesh = actor.static_mesh_component.get_editor_property("static_mesh")
+        except Exception:  # noqa: BLE001
+            mesh = None
+        if mesh is None:
+            continue
+        name = str(mesh.get_name())
+        if name not in nanite_names and bool(mesh.has_valid_nanite_data()):
+            nanite_names.append(name)
+    check("Nanite включён у статики леса/валунов (>= 2)",
+          len(nanite_names) >= 2, ",".join(sorted(nanite_names)))
+
     mat = None
     if CTX["foliage"] is not None:
         mat = CTX["foliage"].get_editor_property("foliage_material")
@@ -129,15 +182,22 @@ def verify_medium(_):
     check("качество medium: листва скрыта", CTX["medium_visible"] is False)
     check("качество medium: отчёт foliage=0/1",
           "foliage=0/1" in CTX["medium_applied"], CTX["medium_applied"])
+    check("качество medium: масштабируемость sg=1",
+          "sg=1" in CTX["medium_applied"], CTX["medium_applied"])
 
 
 def enter_low(_):
     CTX["gm"].set_quality("low", False)
     CTX["low_visible"] = CTX["foliage"].is_detail_visible()
+    CTX["low_applied"] = CTX["gm"].debug_quality_applied()
 
 
 def verify_low(_):
     check("качество low: листва тоже скрыта", CTX["low_visible"] is False)
+    check("качество low: масштабируемость sg=0",
+          "sg=0" in CTX["low_applied"], CTX["low_applied"])
+    check("качество low: масштаб 0.80", "scale=0.80" in CTX["low_applied"],
+          CTX["low_applied"])
 
 
 def enter_high(_):
@@ -155,6 +215,8 @@ def verify_high(_):
           CTX["high_grass"] == EXPECTED_GRASS, CTX["high_grass"])
     check("качество high: масштаб 1.0 (preset high)",
           "scale=1.00" in CTX["high_applied"], CTX["high_applied"])
+    check("качество high: масштабируемость sg=3",
+          "sg=3" in CTX["high_applied"], CTX["high_applied"])
 
 
 def enter_restore(_):

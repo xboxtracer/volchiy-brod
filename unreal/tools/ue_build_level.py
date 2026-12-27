@@ -40,6 +40,15 @@ TERRAIN_MATERIAL_NAME = "M_TerrainVertexColor"
 # Godot-мир задан в метрах; UE работает в сантиметрах.
 UE_UNITS_PER_METER = 100.0
 
+# Свет/экспозиция (этап 5). Godot задаёт свет «энергией» (1.25 у солнца) и линейным
+# тонмаппером с exposure 1.0; в UE свет в люксах и есть авто-экспозиция. Интенсивность
+# солнца и диапазон экспозиции подбираются так, чтобы «серый день» совпадал с эталоном;
+# значения переопределяются переменными среды для экспериментов без правки файла.
+SUN_INTENSITY_LUX = float(os.environ.get("VB_SUN_INTENSITY", "3.0"))
+EXPOSURE_MIN_EV = float(os.environ.get("VB_EXPOSURE_MIN", "-10.0"))
+EXPOSURE_MAX_EV = float(os.environ.get("VB_EXPOSURE_MAX", "20.0"))
+EXPOSURE_BIAS_EV = float(os.environ.get("VB_EXPOSURE_BIAS", "0.0"))
+
 report = {"map": MAP_PATH, "world_json": WORLD_JSON, "foliage_json": FOLIAGE_JSON,
           "steps": [], "counts": {}, "errors": []}
 
@@ -155,6 +164,132 @@ def godot_light_rotation(rot_deg):
     return unreal.Rotator(pitch=pitch, yaw=yaw, roll=0.0)
 
 
+def _tint(color, alpha=1.0):
+    """[0..1]x3 Godot -> unreal.Color 8 бит."""
+    return unreal.Color(
+        r=int(round(float(color[0]) * 255)),
+        g=int(round(float(color[1]) * 255)),
+        b=int(round(float(color[2]) * 255)),
+        a=int(round(alpha * 255)),
+    )
+
+
+def _build_environment(actor_subsystem, env):
+    """Свет, небо, туман и постеффекты UE из блока `environment` world.json.
+
+    Порт `world_chunk.gd:_build_environment` (DirectionalLight + Sky + Environment):
+      * солнце — направление и цвет из Godot, помечено «солнцем атмосферы»
+        (SkyAtmosphere считает по нему рассеяние и диск);
+      * SkyLight — realtime-захват неба, яркость = ambient_light_energy (0.85);
+      * SkyAtmosphere — рассеяние Rayleigh/Mie;
+      * ExponentialHeightFog — плотность и цвет рассеяния из Godot;
+      * PostProcessVolume (unbound) — Lumen GI + отражения явно, свечение выключено
+        (в Godot glow не включён), экспозиция зафиксирована по bias/диапазону.
+    """
+    sun_cfg = env.get("sun") or {}
+    sun_rot = godot_light_rotation(sun_cfg.get("rotation_degrees", [-38.0, -32.0, 0.0]))
+    sun = actor_subsystem.spawn_actor_from_class(
+        unreal.DirectionalLight, unreal.Vector(0, 0, 3000), sun_rot
+    )
+    sun.set_actor_label("Sun")
+    lc = sun_cfg.get("light_color", [1.0, 0.89, 0.76])
+    sun.light_component.set_editor_property("intensity", SUN_INTENSITY_LUX)
+    sun.light_component.set_editor_property("light_color", _tint(lc))
+    try:
+        sun.light_component.set_atmosphere_sun_light(True)
+        sun.light_component.set_editor_property("atmosphere_sun_light_index", 0)
+        sun.light_component.set_editor_property("cast_shadows_on_atmosphere", True)
+    except Exception as exc:  # noqa: BLE001
+        report["errors"].append("atmosphere sun: %s" % exc)
+    try:
+        sun.light_component.set_editor_property("cast_shadows", bool(sun_cfg.get("shadow_enabled", True)))
+    except Exception as exc:  # noqa: BLE001
+        report["errors"].append("sun shadows: %s" % exc)
+    log("солнце: rot=%s (pitch=%.1f yaw=%.1f) energy=%.2f -> intensity=%.1f, atmosphere-sun" % (
+        sun_cfg.get("rotation_degrees"), sun_rot.pitch, sun_rot.yaw,
+        float(sun_cfg.get("light_energy", 1.25)), SUN_INTENSITY_LUX))
+
+    ambient = float(env.get("ambient_light_energy", 0.85))
+    sky = actor_subsystem.spawn_actor_from_class(
+        unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator(0, 0, 0)
+    )
+    sky.set_actor_label("SkyLight")
+    try:
+        sky.light_component.set_editor_property("real_time_capture", True)
+        sky.light_component.set_intensity(ambient)
+        sky.light_component.set_editor_property("lower_hemisphere_is_black", False)
+        sky.light_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+    except Exception as exc:  # noqa: BLE001
+        report["errors"].append("skylight: %s" % exc)
+    log("небо: SkyLight realtime-захват, ambient=%.2f" % ambient)
+
+    actor_subsystem.spawn_actor_from_class(
+        unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+    ).set_actor_label("SkyAtmosphere")
+
+    fog_cfg = env.get("fog") or {}
+    fog = actor_subsystem.spawn_actor_from_class(
+        unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+    )
+    fog.set_actor_label("HeightFog")
+    flc = fog_cfg.get("light_color", [0.55, 0.62, 0.67])
+    try:
+        fog.component.set_editor_property("fog_density", float(fog_cfg.get("density", 0.011)))
+        fog.component.set_editor_property("fog_height_falloff", 0.0)
+        fog.component.set_fog_inscattering_color(
+            unreal.LinearColor(float(flc[0]), float(flc[1]), float(flc[2]), 1.0)
+        )
+        fog.component.set_directional_inscattering_color(
+            unreal.LinearColor(float(flc[0]), float(flc[1]), float(flc[2]), 1.0)
+        )
+        log("туман: density=%.4f inscattering=%s" % (float(fog_cfg.get("density", 0.011)), list(flc)))
+    except Exception as exc:  # noqa: BLE001
+        report["errors"].append("fog: %s" % exc)
+
+    # Постеффекты: Lumen GI и отражения выставлены явно на уровне (в дополнение к
+    # DefaultEngine.ini), свечение выключено (Godot glow не включает), экспозиция —
+    # bias 0 и диапазон EV100. При широком диапазоне (-10..20) это прежняя авто-экспозиция.
+    pp = actor_subsystem.spawn_actor_from_class(
+        unreal.PostProcessVolume, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+    )
+    pp.set_actor_label("VolchiyPostProcess")
+    pp.set_editor_property("unbound", True)
+    settings = pp.get_editor_property("settings")
+    applied = 0
+    entries = (
+        ("override_dynamic_global_illumination_method", True),
+        ("dynamic_global_illumination_method", unreal.DynamicGlobalIlluminationMethod.LUMEN),
+        ("override_reflection_method", True),
+        ("reflection_method", unreal.ReflectionMethod.LUMEN),
+        ("override_bloom_intensity", True),
+        ("bloom_intensity", 0.0),
+        ("override_auto_exposure_min_brightness", True),
+        ("auto_exposure_min_brightness", EXPOSURE_MIN_EV),
+        ("override_auto_exposure_max_brightness", True),
+        ("auto_exposure_max_brightness", EXPOSURE_MAX_EV),
+        ("override_auto_exposure_bias", True),
+        ("auto_exposure_bias", EXPOSURE_BIAS_EV),
+    )
+    for prop, value in entries:
+        try:
+            settings.set_editor_property(prop, value)
+            applied += 1
+        except Exception as exc:  # noqa: BLE001
+            report["errors"].append("pp.%s: %s" % (prop, exc))
+    pp.set_editor_property("settings", settings)
+    log("постеффекты: unbound PostProcessVolume, Lumen GI+отражения, glow off, "
+        "экспозиция EV100[%.0f..%.0f] bias=%.1f (применено %d/%d)" % (
+            EXPOSURE_MIN_EV, EXPOSURE_MAX_EV, EXPOSURE_BIAS_EV, applied, len(entries)))
+    report["environment"] = {
+        "sun_intensity": SUN_INTENSITY_LUX,
+        "exposure_min_ev": EXPOSURE_MIN_EV,
+        "exposure_max_ev": EXPOSURE_MAX_EV,
+        "exposure_bias_ev": EXPOSURE_BIAS_EV,
+        "ambient": ambient,
+        "fog_density": float(fog_cfg.get("density", 0.011)),
+    }
+
+
 # --- уровень ----------------------------------------------------------------
 
 def build():
@@ -212,42 +347,8 @@ def build():
                 float(far.get("size", 420.0)), float(far.get("size", 420.0)),
                 float(far.get("y", 0.0))))
 
-    # Свет и небо — параметры берём из world.json (Godot Environment).
-    env = world.get("environment") or {}
-    sun_cfg = env.get("sun") or {}
-    sun_rot = godot_light_rotation(sun_cfg.get("rotation_degrees", [-38.0, -32.0, 0.0]))
-    sun = actor_subsystem.spawn_actor_from_class(
-        unreal.DirectionalLight, unreal.Vector(0, 0, 3000), sun_rot
-    )
-    sun.light_component.set_editor_property("intensity", 3.0)
-    lc = sun_cfg.get("light_color", [1.0, 0.89, 0.76])
-    sun.light_component.set_editor_property(
-        "light_color",
-        unreal.Color(
-            r=int(round(lc[0] * 255)), g=int(round(lc[1] * 255)),
-            b=int(round(lc[2] * 255)), a=255,
-        ),
-    )
-    log("солнце: rot=%s (pitch=%.1f yaw=%.1f) energy=%.2f" % (
-        sun_cfg.get("rotation_degrees"), sun_rot.pitch, sun_rot.yaw,
-        float(sun_cfg.get("light_energy", 1.25))))
-    actor_subsystem.spawn_actor_from_class(
-        unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator(0, 0, 0)
-    )
-    actor_subsystem.spawn_actor_from_class(
-        unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
-    )
-    fog = actor_subsystem.spawn_actor_from_class(
-        unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
-    )
-    fog_cfg = env.get("fog") or {}
-    try:
-        fog.component.set_editor_property("fog_density", float(fog_cfg.get("density", 0.011)))
-        fog.component.set_editor_property("fog_height_falloff", 0.0)
-        log("туман: density=%.4f (Godot)" % float(fog_cfg.get("density", 0.011)))
-    except Exception as exc:  # noqa: BLE001
-        log("туман: не удалось задать плотность (%s)" % exc)
-    log("свет: DirectionalLight + SkyLight + SkyAtmosphere + HeightFog")
+    # Свет, небо, туман и постеффекты — параметры берём из world.json (Godot Environment).
+    _build_environment(actor_subsystem, world.get("environment") or {})
 
     # Растительность, валуны, костёр. Плюс детализация профиля «high» из foliage.json
     # (высокодетальные ели/валуны — tree/detail; трава и папоротник идут в отдельный

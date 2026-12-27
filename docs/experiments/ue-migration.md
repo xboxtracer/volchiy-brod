@@ -307,7 +307,7 @@ F5 — сохранить, F9 — загрузить, F3 — FPS, R — новы
 `base_color` к `tip_color` по высоте травинки, плюс мелкое ветровое смещение. В UE это `M_Foliage`
 (создаётся в `ue_finalize_level.py`): двусторонний, шероховатость 0,96, базовый цвет —
 среднее `base`/`tip` (0,22/0,38/0,20). Градиент по высоте и ветер в один материал-константу не
-влезают — оставлены на потом (см. §6, где появятся настоящие материалы).
+влезают и оставлены на будущее: это уже доработка материала, а не подача сцены.
 
 ### 5.3. Качество «high» = листва
 
@@ -316,14 +316,58 @@ F5 — сохранить, F9 — загрузить, F3 — FPS, R — новы
 отклонение в том, что UE держит одну сетку рельефа 96×96 (Godot на «high» строил 192×192).
 В строку `DebugQualityApplied` добавлено `foliage=<показано>/<всего>`, чтобы это было видно в тесте.
 
-### 5.4. Результаты прогонов
+### 5.4. Свет, небо, туман и постеффекты
+
+Godot собирает `Environment` в `world_chunk.gd:_build_environment`; её числовые поля уже лежат в
+`world.json` (блок `environment`). `ue_build_level.py:_build_environment` теперь переносит их целиком:
+
+- **Солнце** — направление, цвет (1,00/0,89/0,76) и `shadow_enabled` из Godot, помечено «солнцем
+  атмосферы» (`set_atmosphere_sun_light(True)`), поэтому `SkyAtmosphere` считает по нему диск и
+  рассеяние. Интенсивность в люксах (`VB_SUN_INTENSITY`, по умолчанию 3,0) — величина UE, а не
+  Godot-«энергия 1,25»: у движков разные единицы, значение подобрано по кадрам эталона.
+- **SkyLight** — `real_time_capture = true`, яркость = `ambient_light_energy` (0,85): Godot берёт
+  свет неба как источник ambient (`AMBIENT_SOURCE_SKY`, вклад 1,0).
+- **SkyAtmosphere** — рассеяние Rayleigh/Mie (аналог `ProceduralSkyMaterial`).
+- **ExponentialHeightFog** — плотность (0,011 / 0,009 / 0,013 по пресету) и цвет рассеяния
+  `fog_light_color` (0,55/0,62/0,67), высотный спад 0.
+- **PostProcessVolume** (unbound) — Lumen GI и отражения выставлены явно на уровне, свечение
+  выключено (в Godot `glow` не включён), экспозиция — bias 0 и диапазон EV100.
+
+Отличие: у Godot фиксированный линейный тонмаппер (`tonemap_exposure = 1.0`), у UE — авто-экспозиция
+по гистограмме. Диапазон EV100 по умолчанию оставлен широким (−10…20), кадры совпадают с прежними;
+переменные `VB_EXPOSURE_MIN/MAX/BIAS` позволяют сузить его без правки файла. Это честно записанный
+разрыв, а не паритет.
+
+### 5.5. Масштабируемость
+
+«Низкая/Средняя/Высокая» из `quality.gd` прямого аналога в UE не имеют: там качество задаётся
+группами масштабируемости `sg.*`. В `FVolchiyQualityPreset` добавлено поле `ScalabilityLevel`
+(low 0, medium 1, high 3 = Epic), а `ApplyQuality` выставляет по нему `sg.ViewDistanceQuality`,
+`sg.ShadowQuality`, `sg.GlobalIlluminationQuality`, `sg.ReflectionQuality`, `sg.PostProcessQuality`,
+`sg.TextureQuality`, `sg.EffectsQuality`, `sg.FoliageQuality`, `sg.AntiAliasingQuality`,
+`sg.ShadingQuality`. Godot-поля (`render_scale`, `msaa`, `shadow_atlas`, `camera_far`,
+`fog_density`, `shadow_splits`) остаются отдельными cvars/свойствами, как и раньше. В строку
+`DebugQualityApplied` добавлено `sg=<уровень>`.
+
+### 5.6. Nanite
+
+Godot-эталон Nanite не использует — это осознанное улучшение UE5: плотная геометрия леса и валунов
+рисуется без LOD и поп-ина. Проверено, что Interchange уже собирает Nanite-данные при импорте
+статических мешей: сразу после импорта все шесть (`fir`, `fir_variant1/2`, `rock`,
+`rock_variant1/2`) имеют `has_valid_nanite_data() = true`. Шаг `ue_finalize_level.py:ensure_nanite`
+это подтверждает и, если данных нет, включает Nanite через
+`StaticMeshEditorSubsystem.set_nanite_settings`. Скелетные меши (герой, волк, рыцарь) и листва-ISM
+(grass/fern) не трогаются.
+
+### 5.7. Результаты прогонов
 
 - Импорт `godot/assets/high` (Interchange) — 8 GLB, 0 ошибок: `grass`, `fern`, `fir_variant1/2`,
   `rock_variant1/2` (+ `pine_variant1/2` за компанию).
 - Сборка уровня: рельеф 9409 вершин (96×96), 80 статик-меш-актёров (база + high detail), листва
-  трава 620 / папоротник 140.
-- `ue_test_render.py` — 19/19 ок (листва, материал, переключение качества, рельеф, пропы).
+  трава 620 / папоротник 140, плюс постпроцесс — 89 актёров уровня. Среда собрана без ошибок.
+- `ue_test_render.py` — 36/36 ок (листва и материал, три пресета качества и `sg`, рельеф, пропы,
+  свет/небо/туман/постэффекты, Nanite).
 - Регрессия: `ue_test_hero.py` 25/25, `ue_test_wolf.py` 19/19, `ue_test_meta.py` 62/62.
 - Кадры уровня — `%TEMP%/opencode/ue_shots/ue_capture.json` (`overview`, `trail_player`,
-  `campfire`, `forest_air`): трава и папоротник видны на склонах.
+  `campfire`, `forest_air`): трава и папоротник на склонах, туман, Nanite-ели.
 

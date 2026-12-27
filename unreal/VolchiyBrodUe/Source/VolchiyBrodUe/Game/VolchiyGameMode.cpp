@@ -526,6 +526,22 @@ void AVolchiyGameMode::ApplyQuality()
 	// Дальность камеры: 180 м (medium) приняты за 1.0 масштаба отрисовки вида.
 	SetRendererCVar(TEXT("r.ViewDistanceScale"), Preset.CameraFar / 180.0f);
 
+	// Масштабируемость — прежние «Низкая/Средняя/Высокая» из quality.gd, но в терминах
+	// групп UE (sg.*). Уровни: 0 Low, 1 Medium, 2 High, 3 Epic. Godot-поля
+	// (shadow_atlas, camera_far и т.п.) остаются заданы выше отдельными cvars, а sg.*
+	// управляют «плотностью» всего кадра — отражениями Lumen, тенями, эффектами.
+	const float ScaleLevel = static_cast<float>(Preset.ScalabilityLevel);
+	SetRendererCVar(TEXT("sg.ViewDistanceQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.ShadowQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.GlobalIlluminationQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.ReflectionQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.PostProcessQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.TextureQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.EffectsQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.FoliageQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.AntiAliasingQuality"), ScaleLevel);
+	SetRendererCVar(TEXT("sg.ShadingQuality"), ScaleLevel);
+
 	int32 FogUpdated = 0;
 	if (UWorld* World = GetWorld())
 	{
@@ -558,10 +574,10 @@ void AVolchiyGameMode::ApplyQuality()
 	}
 
 	AppliedQuality = FString::Printf(
-		TEXT("id=%s scale=%.2f msaa=%d atlas=%d splits=%d dist=%.0f far=%.0f fog=%.3f fog_actors=%d foliage=%d/%d"),
+		TEXT("id=%s scale=%.2f msaa=%d atlas=%d splits=%d dist=%.0f far=%.0f fog=%.3f fog_actors=%d foliage=%d/%d sg=%d"),
 		*Preset.Id, Preset.RenderScale, Preset.Msaa, Preset.ShadowAtlas, Preset.ShadowSplits,
 		Preset.ShadowMaxDistance, Preset.CameraFar, Preset.FogDensity, FogUpdated,
-		FoliageDetailed, FoliageActors);
+		FoliageDetailed, FoliageActors, Preset.ScalabilityLevel);
 	UE_LOG(LogTemp, Display, TEXT("[Volchiy quality] %s"), *AppliedQuality);
 }
 
