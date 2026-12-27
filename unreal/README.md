@@ -11,6 +11,30 @@
 - `VolchiyBrodUe/` — сам UE-проект (C++ Third Person, без Lyra), создан 27.12.2026.
   Собирается против установленного движка `D:\Epic Games\UE_5.9`.
 - `tools/ue_smoke.py` — headless-проверка: движок + `PythonScriptPlugin` + Interchange/AssetTools.
+- `tools/ue_import_glb.py` — импорт GLB через Interchange (параметры через переменные среды).
+- `tools/ue_inspect_assets.py` — отчёт по импортированным ассетам (классы, скелеты, клипы).
+- `tools/inspect_glb.py` — чистый Python: кости/клипы/треугольники прямо из `.glb` (без движка).
+
+## Импорт моделей (этап 1)
+
+```powershell
+$ue = 'D:\Epic Games\UE_5.9'
+$proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
+$env:VB_GLB_DIR = (Resolve-Path 'godot\assets\models').Path
+$env:VB_DEST_PATH = '/Game/Models'
+& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $proj -run=PythonScript `
+    "-script=$((Resolve-Path 'unreal\tools\ue_import_glb.py').Path)" `
+    -unattended -nopause -nosplash -nullrhi -stdout
+```
+
+Импортировано 27.12.2026 (25 с, пик ~3,2 ГиБ) в `Content/Models/`: 6 `SkeletalMesh`,
+5 `Skeleton`, 30 `AnimSequence` (6 клипов × 5 ригов), 7 `StaticMesh`, 6 `PhysicsAsset`,
+44 `MaterialInstanceConstant`, 18 `Texture2D`. Проверено против источника `inspect_glb.py`:
+у людей 21 кость, у волка 19; клипы `Idle/Walk/Run/Attack/Hurt/Death`, длительности совпадают.
+
+Ретаргет не нужен: у мешей и клипов один и тот же скелет (посажен на `hips`, отдельной
+root-кости нет), свои шесть клипов уже на нужном риге. `Content/` коммитится как есть и
+воспроизводится одной командой выше.
 
 ## Регенерация баланса
 
