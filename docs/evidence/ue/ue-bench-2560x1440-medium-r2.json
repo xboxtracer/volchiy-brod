@@ -1,0 +1,91 @@
+{
+	"ok": true,
+	"errors": [],
+	"timestamp": "2026-12-27T16:25:51.818Z",
+	"engine_version": "5.9.0-61469031+++UE5+Release-5.9",
+	"os": "Windows",
+	"renderer": "D3D12 (SM5)",
+	"adapter_name": "NVIDIA GeForce RTX 3080",
+	"adapter_vendor": "NVIDIA",
+	"driver_version": "621.47",
+	"balance_json_path": "C:/Users/Overlord/Documents/volchiy-brod/.worktrees/ue-migration/unreal/build/windows/Data/balance.json",
+	"balance_json_loaded": true,
+	"window":
+	{
+		"width": 1920,
+		"height": 1080
+	},
+	"viewport":
+	{
+		"width": 1920,
+		"height": 1080
+	},
+	"window_requested":
+	{
+		"width": 2560,
+		"height": 1440
+	},
+	"render":
+	{
+		"width": 2560,
+		"height": 1440
+	},
+	"supersampled": true,
+	"screen_percentage": 133.33332824707031,
+	"window_note": "окно ограничено разрешением монитора; нагрузка 2560x1440 задана суперсэмплингом r.ScreenPercentage, PNG — в размере окна",
+	"quality": "medium",
+	"quality_preset":
+	{
+		"id": "medium",
+		"title": "Средняя",
+		"note": "Исходные настройки среза: тени 2048, 2 каскада, 58 м, туман 0.011. 60 FPS на HD 620.",
+		"render_scale": 1,
+		"msaa": 0,
+		"shadow_atlas": 2048,
+		"shadow_splits": 2,
+		"shadow_max_distance": 58,
+		"shadow_split_1": 0.2800000011920929,
+		"shadow_split_2": 0.30000001192092896,
+		"shadow_split_3": 0.55000001192092896,
+		"fog_density": 0.010999999940395355,
+		"camera_far": 180,
+		"scalability_level": 1
+	},
+	"vsync_disabled": true,
+	"frame_rate_smoothing": false,
+	"warmup_seconds": 2,
+	"warmup_frames": 386,
+	"requested_seconds": 30,
+	"scenario": "автономный: сближение с волком, орбита камеры, удары; после победы/гибели — новый поход",
+	"low_1pct_definition": "средний FPS по самым медленным 1% кадров: 1000 * n / сумма их мс",
+	"p95_definition": "95-й процентиль времени кадра (ближайший ранг)",
+	"hud_included": true,
+	"screenshot":
+	{
+		"path": "C:\\Users\\Overlord\\AppData\\Local\\Temp\\opencode\\ue_shots\\ue-bench-2560x1440-medium-r2.png",
+		"width": 1920,
+		"height": 1080,
+		"resized": true
+	},
+	"frames": 5811,
+	"duration_seconds": 30.002725892543793,
+	"avg_fps": 193.68240141953689,
+	"avg_frame_ms": 5.1630917041032172,
+	"low_1pct_fps": 170.26898462540063,
+	"low_1pct_frames": 58,
+	"p95_frame_ms": 5.4678993225097656,
+	"p99_frame_ms": 5.7370996475219727,
+	"median_frame_ms": 5.1474013328552246,
+	"max_frame_ms": 6.372899055480957,
+	"min_frame_ms": 4.1649007797241211,
+	"measured_duration_seconds": 30.002725892543793,
+	"memory":
+	{
+		"peak_physical_mb": 932.90234375,
+		"texture_streaming_mb": 20.3828125,
+		"texture_nonstreaming_mb": 382.51171875,
+		"texture_pool_mb": 600,
+		"dedicated_video_mb": 10053,
+		"total_graphics_mb": 8356.5
+	}
+}

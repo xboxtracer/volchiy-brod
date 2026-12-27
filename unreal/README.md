@@ -140,6 +140,60 @@ $proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
   уже собирает Nanite-данные при импорте). Скелетные меши и листва-ISM не трогаются.
 - Проверка подачи — `ue_test_render.py` (36/36 ок).
 
+## Замер и упаковка (этап 6)
+
+Упаковка Windows Shipping (`RunUAT BuildCookRun -pak` + данные мира рядом с exe):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unreal\tools\package_windows.ps1
+# то же со сжатием pak: ... -Compressed
+```
+
+Результат — в `unreal\build\windows` (в git не хранится). Скрипт кладёт `unreal\Data\*.json`
+рядом с папкой проекта: `FVolchiyBalance` ищет `../Data/balance.json` от `FPaths::ProjectDir()`.
+
+Автономный замер (`AVolchiyBenchmarkRunner`, порт `godot/scripts/benchmark_runner.gd`) запускает
+сам упакованный exe по флагу `-vbbench`:
+
+```powershell
+& .\unreal\build\windows\<...>\VolchiyBrodUe.exe -vbbench -vbbench-seconds=15 `
+    -vbbench-width=1920 -vbbench-height=1080 `
+    -vbbench-output="$env:TEMP\opencode\ue_shots\bench_1080.json" `
+    -vbbench-screenshot="$env:TEMP\opencode\ue_shots\bench_1080.png"
+```
+
+Готовый прогон по нескольким разрешениям (с замером видеопамяти через `nvidia-smi`):
+
+```powershell
+powershell -ExecutionPolicy Bypass -File unreal\tools\run_benchmark.ps1
+# нужен high, другой набор и медиана из трёх прогонов:
+#   ... -Quality high -Seconds 30 -Resolutions 1920x1080,2560x1440 -Repeat 3
+```
+
+`-Repeat N` делает N прогонов на разрешение и копирует под каноническим именем `ue-bench-<tag>.*`
+медианный по среднему FPS (разброс виден в колонке `SpreadFps`); между прогонами скрипт держит
+паузу 4 с и один раз повторяет прогон, если JSON не появился (без паузы новый процесс изредка падал
+на старте). Shipping-сборка лог-файл не пишет, поэтому единственный машинный отчёт — JSON.
+
+Флаг назван `-vbbench`, а не `-benchmark`: у UE уже есть собственный `-benchmark`
+(`FApp::SetBenchmarking`), который включает фиксированный шаг времени и меняет подсчёт кадров в
+`stat unit` — для честного FPS это недопустимо. Раннер снимает сглаживание кадров
+(`bForceDisableFrameRateSmoothing`, `t.MaxFPS=0`), выключает автосохранение (поле
+`bAutosaveEnabled`, без записи `settings.cfg`), 2 с / не меньше 60 кадров прогревает сцену, затем
+замеряет кадры и пишет JSON (avg/1% low/p95/p99/median + память) и PNG рядом. Сценарий без
+GUI-ввода: сближение с волком, «дыхание» камеры, удары; после победы или гибели — новый поход, а
+перед самой съёмкой камера успевает встать за героем (пауза 0,35 с, как «кадр следующим кадром» в
+Godot), поэтому на PNG видно живую сцену.
+Профиль качества задаёт `-vbbench-quality=low|medium|high` (как `--quality=` в Godot; в
+`settings.cfg` не пишется), поэтому один exe даёт и medium, и high. Если окно больше рабочего стола
+система его урезает (панель 1920×1080 при запросе 2560×1440), и тогда раннер задаёт ту же
+пиксельную нагрузку суперсэмплингом: `r.ScreenPercentage` = √(площадь запроса / площадь окна)
+(для «1440p» на 1080p — 133,33 %). В отчёте это поля `supersampled`, `screen_percentage` и `render`
+(фактическое разрешение рендера), а PNG снимается в размере окна (`window_note`). Отчёт также
+подтверждает источник чисел баланса (`balance_json_loaded`, `balance_json_path`); если
+`balance.json` не прочитан — это ошибка прогона. Разбор аргументов и метрики проверяет
+`unreal\tools\ue_test_benchmark.py` — 55/55 ок (включая проверки суперсэмплинга).
+
 ## Сохранения и настройки (этап 4)
 
 Формат v1 — порт `godot/scripts/save_system.gd`: слоты `Saved/SaveGames/slot_1.json` и

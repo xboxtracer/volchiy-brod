@@ -9,6 +9,7 @@
 #include "HAL/FileManager.h"
 #include "HAL/IConsoleManager.h"
 #include "Game/VolchiyAudio.h"
+#include "Game/VolchiyBenchmark.h"
 #include "Game/VolchiyHero.h"
 #include "Game/VolchiyPlayerController.h"
 #include "Game/VolchiySettings.h"
@@ -17,7 +18,9 @@
 #include "GameFramework/PlayerController.h"
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
+#include "Misc/CommandLine.h"
 #include "Misc/DateTime.h"
+#include "Misc/Parse.h"
 #include "World/VolchiyFoliage.h"
 #include "World/VolchiyTerrain.h"
 
@@ -99,6 +102,17 @@ void AVolchiyGameMode::BeginPlay()
 	BindEvents();
 	CaptureMouse();
 	ShowStatus(TEXT("Северный тракт. Волк ждёт впереди — ЛКМ или J для удара."), 5.0f);
+
+	// Автономный замер (этап 6): только по флагу -vbbench, чтобы обычная игра и
+	// headless-тесты редактора его не поднимали. Флаг намеренно не `-benchmark`:
+	// у UE собственный `-benchmark` включает фиксированный шаг времени.
+	if (FParse::Param(FCommandLine::Get(), TEXT("vbbench")))
+	{
+		FActorSpawnParameters SpawnParams;
+		SpawnParams.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+		GetWorld()->SpawnActor<AVolchiyBenchmarkRunner>(
+			AVolchiyBenchmarkRunner::StaticClass(), FTransform::Identity, SpawnParams);
+	}
 }
 
 void AVolchiyGameMode::Tick(float DeltaSeconds)

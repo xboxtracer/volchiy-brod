@@ -15,7 +15,9 @@ Thumbs.db
 desktop.ini
 
 # Unreal Engine (генерируется сборкой/редактором, в git не храним)
+/unreal/build/
 /unreal/VolchiyBrodUe/Binaries/
+/unreal/VolchiyBrodUe/Build/
 /unreal/VolchiyBrodUe/Intermediate/
 /unreal/VolchiyBrodUe/Saved/
 /unreal/VolchiyBrodUe/DerivedDataCache/

@@ -25,7 +25,8 @@ public class VolchiyBrodUe : ModuleRules
 			"GameplayTasks",
 			"Json",
 			"JsonUtilities",
-			"ProceduralMeshComponent"
+			"ProceduralMeshComponent",
+			"RHI"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
