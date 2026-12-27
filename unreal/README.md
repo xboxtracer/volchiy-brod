@@ -23,6 +23,8 @@
   с волком для проверки ориентации мешей).
 - `tools/ue_test_hero.py` — паритетный тест героя в PIE (движение, спринт, граница, удар, урон).
 - `tools/ue_test_wolf.py` — паритетный тест волка в PIE (агро, погоня, стоп, удар, кулдаун, смерть).
+- `tools/ue_test_meta.py` — паритетный тест мета-систем в PIE (звук, HUD/пауза, сохранения v1, настройки).
+- `tools/ue_import_audio.py` — импорт `godot/assets/audio/*.wav` в `/Game/Audio` (музыка и ветер — петлёй).
 - `tools/ue_probe_mesh_axis.py` — разведка осей импортированной модели (габариты, кости, сокеты).
 - `tools/ue_probe_level.py`, `ue_probe_actors.py`, `ue_probe_terrain.py`, `ue_api_probe.py` — разведка
   уровня/актёров/свойств и Python-API движка.
@@ -104,6 +106,31 @@ Start-Process "$ue\Engine\Binaries\Win64\UnrealEditor.exe" `
 # результаты: $env:VB_SHOT_DIR\ue_test_hero.json (проверки) или ue_capture_play.json (кадры)
 ```
 
+## Импорт звука (этап 4)
+
+```powershell
+$ue = 'D:\Epic Games\UE_5.9'
+$proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
+& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $proj -run=PythonScript `
+    "-script=$((Resolve-Path 'unreal\tools\ue_import_audio.py').Path)" `
+    -unattended -nopause -nosplash -nullrhi -stdout
+```
+
+20 WAV из `godot/assets/audio` → `/Game/Audio`; `music` и `wind` помечены петлёй. Шины
+`Master/Music/SFX/Ambience/UI` реализованы «логически» в `UVolchiyAudioDirector`: громкость
+шины = `slider²`, звук играется с `VolumeMultiplier = Master × Bus × jitter`, пул 6 боевых +
+2 UI-плеера, вариант не повторяет предыдущий. Добавление/`ducking` нет — как в Godot.
+
+## Сохранения и настройки (этап 4)
+
+Формат v1 — порт `godot/scripts/save_system.gd`: слоты `Saved/SaveGames/slot_1.json` и
+`autosave.json`, строгая проверка полей (диапазоны `seed`/`kills`/`saved_at`/позиций/hp, связка
+`wolf.state` ↔ `hp`), атомарная запись `.tmp` → контрольное чтение → `.bak` → основной файл,
+фолбэк на `.bak`, отказ на более новую версию. Настройки — `Saved/settings.cfg` (`[game] autosave`,
+`[video] fullscreen/resolution/quality`), чужие ключи не затираются. Пресеты качества
+(`low/medium/high` из `quality.gd`) применяются к рендеру (масштаб, MSAA, тени, дальность вида) и
+к актёру тумана.
+
 ## Статус
 
 - **Этап 0 (гейт)** пройден: UE 5.9.0 установлен, проект собирается, headless-автоматизация работает.
@@ -115,5 +142,11 @@ Start-Process "$ue\Engine\Binaries\Win64\UnrealEditor.exe" `
   агро 20 м, стоп 1.9 м, кулдаун, урон 18), связка герой↔волк в `GameMode`; `MeshYawOffsetDeg=-90`
   выправил ориентацию мешей (GLB смотрят вбок); тест `ue_test_wolf.py` — 19/19 ок,
   `ue_test_hero.py` — 25/25 ок.
-- Дальше — этап 4: мета-системы (сохранения v1, HUD UMG, звук), затем ISM-трава, Lumen/Nanite и упаковка.
+- **Этап 4 (мета-системы)** пройден: сохранения v1 (`VolchiySave`: строгая проверка, атомарная
+  запись `.tmp`→`.bak`), `VolchiySettings` (`settings.cfg`), флоу партии и мета-ввод F5/F9/F3/R/Esc,
+  звук `VolchiyAudioDirector` (5 шин, `slider²`, пулы 6+2), HUD и меню паузы на UMG
+  (`VolchiyHud`: полоски, состояния волка, баннеры, FPS, громкости/качество/разрешение/автосейв),
+  пресеты `quality.gd`; тест `ue_test_meta.py` — 62/62 ок, `ue_test_wolf.py` — 19/19 ок,
+  `ue_test_hero.py` — 25/25 ок.
+- Дальше — этап 5: ISM-трава/папоротники, затем этап 6 (Lumen/Nanite) и этап 7 (упаковка).
 Godot-срез (`godot/`) остаётся замороженным эталоном для сравнения.

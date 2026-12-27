@@ -65,6 +65,10 @@ public:
 	UFUNCTION(BlueprintCallable, Category = "Volchiy|Debug")
 	FVector2D DebugStartGodot() const { return StartGodot; }
 
+	/** Координаты волка в godot-пространстве (X = x, Y = z), метры. */
+	UFUNCTION(BlueprintPure, Category = "Volchiy")
+	FVector2D GetGodotXZ() const { return OwnGodotXZ(); }
+
 	/** Полный сброс к сохранённому состоянию: позиция, HP, alive/dead. */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy") void ResetState(float GodotX, float GodotZ, int32 NewHp, bool bAlive);
 

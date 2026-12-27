@@ -94,6 +94,10 @@ public:
 	/** Задан ли в world.json старт волка. */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy")
 	bool HasWolfStart() const { return bHasWolfStart; }
+
+	/** Сид генератора мира из world.json (в сохранениях v1 — поле seed). */
+	UPROPERTY(VisibleAnywhere, Category = "Volchiy")
+	int32 Seed = 1337;
 	/** Пересобрать рельеф из world.json. Возвращает false и пишет причину в лог. */
 	UFUNCTION(BlueprintCallable, CallInEditor, Category = "Volchiy")
 	bool RebuildFromWorldJson();

@@ -322,5 +322,11 @@ bool AVolchiyTerrain::RebuildFromWorldJson()
 	{
 		UE_LOG(LogTemp, Warning, TEXT("[Volchiy] в world.json нет starts.wolf"));
 	}
+
+	double SeedValue = 0.0;
+	if (Root->TryGetNumberField(TEXT("seed"), SeedValue))
+	{
+		Seed = static_cast<int32>(SeedValue);
+	}
 	return true;
 }

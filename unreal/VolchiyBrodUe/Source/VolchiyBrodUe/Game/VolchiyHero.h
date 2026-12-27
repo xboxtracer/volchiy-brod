@@ -83,6 +83,9 @@ public:
 	/** Поставить героя в точку XZ (координаты Godot, метры) с учётом препятствий. */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy") void PlaceAt(float GodotX, float GodotZ);
 
+	/** Задать разворот героя (godot rotation.y, радианы) и применить к актору. */
+	UFUNCTION(BlueprintCallable, Category = "Volchiy") void SetGodotYaw(float YawRadians);
+
 	/** Противник (волк). Ставит GameMode/этап волка. */
 	UFUNCTION(BlueprintCallable, Category = "Volchiy") void SetCombatTarget(AActor* Target);
 

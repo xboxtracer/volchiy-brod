@@ -693,6 +693,12 @@ void AVolchiyHero::SetCombatTarget(AActor* Target)
 	bCombatTargetDead = false;
 }
 
+void AVolchiyHero::SetGodotYaw(float YawRadians)
+{
+	ActorYawGodot = YawRadians;
+	SetActorRotation(FRotator(0.0f, -FMath::RadiansToDegrees(ActorYawGodot), 0.0f));
+}
+
 void AVolchiyHero::DebugSetMove(float Forward, float Right)
 {
 	MoveForward = Forward;
