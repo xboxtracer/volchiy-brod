@@ -14,6 +14,8 @@ const HEIGHT: float = 2.0
 const HEIGHT_TOL: float = 0.03
 const MIN_TRIS: int = 50000
 const WOLF_PATH: String = "res://assets/models/wolf_trellis2_anim.glb"
+const KNIGHT_PATH: String = "res://assets/models/knight_trellis2_anim.glb"
+const KNIGHT_BONES: int = 21
 
 var _failures: Array = []
 var _checks: int = 0
@@ -97,6 +99,35 @@ func _run() -> void:
         _check(tris >= MIN_TRIS, "%s: треугольников %d >= %d" % [name, tris, MIN_TRIS])
         _check(absf(bounds.size.y - expected) <= HEIGHT_TOL,
                 "%s: высота %.3f м ≈ %.3f" % [name, bounds.size.y, expected])
+
+    # 1a. Рыцарь с ригом: тот же метод, что у героя — 21 кость и шесть клипов.
+    _check(ResourceLoader.exists(KNIGHT_PATH), "анимированный рыцарь существует")
+    if ResourceLoader.exists(KNIGHT_PATH):
+        var kpacked: PackedScene = load(KNIGHT_PATH)
+        var kinst: Node = kpacked.instantiate()
+        root.add_child(kinst)
+        await process_frame
+        var kap: AnimationPlayer = CharacterAnim.find_player(kinst)
+        _check(kap != null, "у рыцаря есть AnimationPlayer")
+        if kap != null:
+            for clip in CharacterAnim.ALL_CLIPS:
+                _check(kap.has_animation(clip), "у рыцаря клип " + clip)
+        var kskinned: bool = false
+        for kmi in _find_meshes(kinst):
+            if kmi.skin != null:
+                kskinned = true
+        _check(kskinned, "меш рыцаря скинен")
+        var kskel: Skeleton3D = null
+        for ks in kinst.find_children("*", "Skeleton3D", true, false):
+            kskel = ks
+            break
+        var kbones: int = kskel.get_bone_count() if kskel != null else 0
+        _check(kbones == KNIGHT_BONES, "скелет рыцаря: костей %d == %d" % [kbones, KNIGHT_BONES])
+        if kskel != null:
+            for bone in ["hips", "head", "hand.R", "clavicle.L", "toe.R", "foot.L"]:
+                _check(kskel.find_bone(bone) >= 0, "у рыцаря есть кость " + bone)
+        kinst.queue_free()
+        await process_frame
 
     # 1b. Волк с ригом: скелет, скин и шесть канонических клипов.
     _check(ResourceLoader.exists(WOLF_PATH), "анимированный волк существует")

@@ -52,7 +52,7 @@ SPECS = {
         "filename": "warrior.glb",
         "rigged": True,
         # Every node of the GLB: the two scene nodes, the two skinned meshes and
-        # the 17 skeleton joints (the sword is skinned, so there is no SwordPivot
+        # the 21 skeleton joints (the sword is skinned, so there is no SwordPivot
         # node any more).
         "parents": {
             "Warrior": None,
@@ -64,25 +64,29 @@ SPECS = {
             "chest": "spine",
             "neck": "chest",
             "head": "neck",
-            "upperarm.L": "chest",
+            "clavicle.L": "chest",
+            "upperarm.L": "clavicle.L",
             "forearm.L": "upperarm.L",
             "hand.L": "forearm.L",
-            "upperarm.R": "chest",
+            "clavicle.R": "chest",
+            "upperarm.R": "clavicle.R",
             "forearm.R": "upperarm.R",
             "hand.R": "forearm.R",
             "thigh.L": "hips",
             "shin.L": "thigh.L",
             "foot.L": "shin.L",
+            "toe.L": "foot.L",
             "thigh.R": "hips",
             "shin.R": "thigh.R",
             "foot.R": "shin.R",
+            "toe.R": "foot.R",
         },
         "joints": [
             "hips", "spine", "chest", "neck", "head",
-            "upperarm.L", "forearm.L", "hand.L",
-            "upperarm.R", "forearm.R", "hand.R",
-            "thigh.L", "shin.L", "foot.L",
-            "thigh.R", "shin.R", "foot.R",
+            "clavicle.L", "upperarm.L", "forearm.L", "hand.L",
+            "clavicle.R", "upperarm.R", "forearm.R", "hand.R",
+            "thigh.L", "shin.L", "foot.L", "toe.L",
+            "thigh.R", "shin.R", "foot.R", "toe.R",
         ],
         # clip: (length in seconds, tolerance)
         "clips": {
@@ -105,7 +109,7 @@ SPECS = {
     "knight": {
         "filename": "knight.glb",
         "rigged": True,
-        # Root, armature, body, the sword skinned to hand.R and the 17 joints.
+        # Root, armature, body, the sword skinned to hand.R and the 21 joints.
         "parents": {
             "Knight": None,
             "KnightSkeleton": "Knight",
@@ -116,25 +120,29 @@ SPECS = {
             "chest": "spine",
             "neck": "chest",
             "head": "neck",
-            "upperarm.L": "chest",
+            "clavicle.L": "chest",
+            "upperarm.L": "clavicle.L",
             "forearm.L": "upperarm.L",
             "hand.L": "forearm.L",
-            "upperarm.R": "chest",
+            "clavicle.R": "chest",
+            "upperarm.R": "clavicle.R",
             "forearm.R": "upperarm.R",
             "hand.R": "forearm.R",
             "thigh.L": "hips",
             "shin.L": "thigh.L",
             "foot.L": "shin.L",
+            "toe.L": "foot.L",
             "thigh.R": "hips",
             "shin.R": "thigh.R",
             "foot.R": "shin.R",
+            "toe.R": "foot.R",
         },
         "joints": [
             "hips", "spine", "chest", "neck", "head",
-            "upperarm.L", "forearm.L", "hand.L",
-            "upperarm.R", "forearm.R", "hand.R",
-            "thigh.L", "shin.L", "foot.L",
-            "thigh.R", "shin.R", "foot.R",
+            "clavicle.L", "upperarm.L", "forearm.L", "hand.L",
+            "clavicle.R", "upperarm.R", "forearm.R", "hand.R",
+            "thigh.L", "shin.L", "foot.L", "toe.L",
+            "thigh.R", "shin.R", "foot.R", "toe.R",
         ],
         # the knight's cut is slower than the warrior's: 24 frames = 0.8 s
         "clips": {

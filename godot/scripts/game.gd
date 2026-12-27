@@ -46,9 +46,10 @@ const DEFAULT_SEED: int = 1337
 @export var spawn_wolf: bool = true
 ## Полигон показывает только модели, собранные по пайплайну TRELLIS.2 (см. AGENTS.md):
 ## рыцарь-кандидат, приведённый к 2 м для сравнения формы, и волк в игровом размере
-## (до кончиков ушей) со скелетной анимацией (Idle в цикле).
+## (до кончиков ушей). Обе фигуры со скелетной анимацией (Idle в цикле): у рыцаря
+## 21 кость и те же шесть клипов, что у героя (см. character_anim.gd).
 const SHOWCASE_MODELS: Array[String] = [
-    "res://assets/models/knight_trellis2.glb",
+    "res://assets/models/knight_trellis2_anim.glb",
     "res://assets/models/wolf_trellis2_anim.glb",
 ]
 ## Подписи над фигурами (совпадают по порядку с SHOWCASE_MODELS).

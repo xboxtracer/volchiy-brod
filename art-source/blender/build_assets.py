@@ -1837,6 +1837,9 @@ def build_rigged(coll, root, name, body_builder, bones, clips, extra_meshes=()):
 # Warrior skeleton and clips
 # ---------------------------------------------------------------------------
 
+# 21 bones: the 17 of the first rig plus a toe per foot (heel-toe roll) and a
+# clavicle per side (chest -> upperarm, as in the Unreal mannequin). Feet keep
+# the warrior's names so the same Godot code drives warrior, knight and hero.
 WARRIOR_BONES = [
     ("hips", (0.0, 0.0, 0.92), (0.0, 0.0, 1.10), None),
     ("spine", (0.0, 0.0, 1.10), (0.0, 0.0, 1.30), "hips"),
@@ -1846,13 +1849,17 @@ WARRIOR_BONES = [
     ("thigh.L", (0.105, 0.0, 0.94), (0.142, -0.055, 0.53), "hips"),
     ("shin.L", (0.142, -0.055, 0.53), (0.152, -0.075, 0.155), "thigh.L"),
     ("foot.L", (0.152, -0.075, 0.155), (0.158, -0.190, 0.065), "shin.L"),
+    ("toe.L", (0.158, -0.190, 0.065), (0.160, -0.255, 0.048), "foot.L"),
     ("thigh.R", (-0.105, 0.0, 0.94), (-0.145, 0.015, 0.53), "hips"),
     ("shin.R", (-0.145, 0.015, 0.53), (-0.155, 0.035, 0.155), "thigh.R"),
     ("foot.R", (-0.155, 0.035, 0.155), (-0.161, -0.080, 0.065), "shin.R"),
-    ("upperarm.L", (0.275, 0.0, 1.395), (0.390, -0.060, 1.20), "chest"),
+    ("toe.R", (-0.161, -0.080, 0.065), (-0.163, -0.145, 0.048), "foot.R"),
+    ("clavicle.L", (0.045, 0.0, 1.40), (0.275, 0.0, 1.395), "chest"),
+    ("upperarm.L", (0.275, 0.0, 1.395), (0.390, -0.060, 1.20), "clavicle.L"),
     ("forearm.L", (0.390, -0.060, 1.20), (0.330, -0.140, 1.015), "upperarm.L"),
     ("hand.L", (0.330, -0.140, 1.015), (0.325, -0.200, 0.985), "forearm.L"),
-    ("upperarm.R", (-0.275, 0.0, 1.395), (-0.385, -0.035, 1.19), "chest"),
+    ("clavicle.R", (-0.045, 0.0, 1.40), (-0.275, 0.0, 1.395), "chest"),
+    ("upperarm.R", (-0.275, 0.0, 1.395), (-0.385, -0.035, 1.19), "clavicle.R"),
     ("forearm.R", (-0.385, -0.035, 1.19), (-0.360, -0.125, 1.045), "upperarm.R"),
     ("hand.R", (-0.360, -0.125, 1.045), (-0.355, -0.190, 1.015), "forearm.R"),
 ]
@@ -1861,9 +1868,12 @@ WARRIOR_BONES = [
 def _warrior_walk_contact():
     return {
         "thigh.L": {"pitch": 26.0}, "shin.L": {"pitch": -6.0}, "foot.L": {"pitch": 6.0},
+        "toe.L": {"pitch": -8.0},
         "thigh.R": {"pitch": -20.0}, "shin.R": {"pitch": -18.0}, "foot.R": {"pitch": 10.0},
+        "toe.R": {"pitch": 16.0},
         "upperarm.L": {"pitch": -15.0, "roll": -5.0}, "forearm.L": {"pitch": -14.0},
         "upperarm.R": {"pitch": 13.0}, "forearm.R": {"pitch": -18.0},
+        "clavicle.L": {"yaw": -4.0}, "clavicle.R": {"yaw": 4.0},
         "hips": {"up": -0.022, "yaw": -5.0}, "spine": {"pitch": 2.0},
         "chest": {"pitch": 1.0, "yaw": 6.0}, "head": {"yaw": -3.0, "pitch": 1.0},
     }
@@ -1872,9 +1882,12 @@ def _warrior_walk_contact():
 def _warrior_walk_pass():
     return {
         "thigh.L": {"pitch": 6.0}, "shin.L": {"pitch": -4.0}, "foot.L": {"pitch": 0.0},
+        "toe.L": {"pitch": 2.0},
         "thigh.R": {"pitch": -2.0}, "shin.R": {"pitch": -46.0}, "foot.R": {"pitch": -12.0},
+        "toe.R": {"pitch": -6.0},
         "upperarm.L": {"pitch": 0.0, "roll": -3.0}, "forearm.L": {"pitch": -16.0},
         "upperarm.R": {"pitch": 0.0}, "forearm.R": {"pitch": -14.0},
+        "clavicle.L": {"yaw": 0.0}, "clavicle.R": {"yaw": 0.0},
         "hips": {"up": 0.016}, "spine": {"pitch": 2.0}, "chest": {"pitch": 1.0},
         "head": {"pitch": -1.0},
     }
@@ -1883,9 +1896,12 @@ def _warrior_walk_pass():
 def _warrior_run_contact():
     return {
         "thigh.L": {"pitch": 38.0}, "shin.L": {"pitch": -16.0}, "foot.L": {"pitch": 8.0},
+        "toe.L": {"pitch": -12.0},
         "thigh.R": {"pitch": -30.0}, "shin.R": {"pitch": -48.0}, "foot.R": {"pitch": 14.0},
+        "toe.R": {"pitch": 20.0},
         "upperarm.L": {"pitch": -42.0, "roll": -8.0}, "forearm.L": {"pitch": -62.0},
         "upperarm.R": {"pitch": 36.0}, "forearm.R": {"pitch": -70.0},
+        "clavicle.L": {"yaw": -7.0}, "clavicle.R": {"yaw": 7.0},
         "hips": {"up": -0.036, "yaw": -7.0, "pitch": -3.0}, "spine": {"pitch": 9.0},
         "chest": {"pitch": 3.0, "yaw": 8.0}, "head": {"pitch": -5.0},
     }
@@ -1894,16 +1910,40 @@ def _warrior_run_contact():
 def _warrior_run_flight():
     return {
         "thigh.L": {"pitch": 10.0}, "shin.L": {"pitch": -26.0}, "foot.L": {"pitch": -8.0},
+        "toe.L": {"pitch": -4.0},
         "thigh.R": {"pitch": -8.0}, "shin.R": {"pitch": -84.0}, "foot.R": {"pitch": -18.0},
+        "toe.R": {"pitch": -10.0},
         "upperarm.L": {"pitch": -8.0, "roll": -6.0}, "forearm.L": {"pitch": -56.0},
         "upperarm.R": {"pitch": 6.0}, "forearm.R": {"pitch": -62.0},
+        "clavicle.L": {"yaw": -2.0}, "clavicle.R": {"yaw": 2.0},
         "hips": {"up": 0.048}, "spine": {"pitch": 10.0}, "chest": {"pitch": 3.0},
         "head": {"pitch": -3.0},
     }
 
 
+def _with_stance(keys):
+    """Key the clavicle/toe bones at the clip's first frame.
+
+    A clip only keys the bones it names; anything else holds its rest pose. To
+    stop a shoulder or toe angle leaking in from the previous stance, each clip
+    states them once at frame 0 (walk and run already carry real values).
+    """
+    stance = {
+        "clavicle.L": {"yaw": 0.0}, "clavicle.R": {"yaw": 0.0},
+        "toe.L": {"pitch": 0.0}, "toe.R": {"pitch": 0.0},
+    }
+    out = []
+    for index, (frame, pose) in enumerate(keys):
+        merged = {bone: dict(values) for bone, values in pose.items()}
+        if index == 0:
+            for bone, values in stance.items():
+                merged.setdefault(bone, dict(values))
+        out.append((frame, merged))
+    return out
+
+
 def _warrior_clips():
-    return [
+    clips = [
         ("Idle", [
             (0, {
                 "spine": {"pitch": 1.0}, "chest": {"pitch": 1.5}, "neck": {"pitch": -1.0},
@@ -2045,6 +2085,7 @@ def _warrior_clips():
             }),
         ]),
     ]
+    return [(name, _with_stance(keys)) for name, keys in clips]
 
 
 # ---------------------------------------------------------------------------
@@ -2282,7 +2323,7 @@ def _wolf_clips():
 # ---------------------------------------------------------------------------
 
 # The knight is a hand taller than the warrior and carries a longer blade, but
-# the 17 bones keep the warrior's names so the same Godot code can drive both.
+# the 21 bones keep the warrior's names so the same Godot code can drive both.
 KNIGHT_BONES = [
     ("hips", (0.0, 0.0, 0.985), (0.0, 0.0, 1.175), None),
     ("spine", (0.0, 0.0, 1.175), (0.0, 0.0, 1.380), "hips"),
@@ -2292,13 +2333,17 @@ KNIGHT_BONES = [
     ("thigh.L", (0.118, 0.0, 1.005), (0.152, -0.050, 0.575), "hips"),
     ("shin.L", (0.152, -0.050, 0.575), (0.158, -0.072, 0.170), "thigh.L"),
     ("foot.L", (0.158, -0.072, 0.170), (0.164, -0.195, 0.062), "shin.L"),
+    ("toe.L", (0.164, -0.195, 0.062), (0.166, -0.268, 0.044), "foot.L"),
     ("thigh.R", (-0.118, 0.0, 1.005), (-0.154, 0.020, 0.575), "hips"),
     ("shin.R", (-0.154, 0.020, 0.575), (-0.160, 0.042, 0.170), "thigh.R"),
     ("foot.R", (-0.160, 0.042, 0.170), (-0.166, -0.080, 0.062), "shin.R"),
-    ("upperarm.L", (0.315, 0.0, 1.500), (0.432, -0.055, 1.290), "chest"),
+    ("toe.R", (-0.166, -0.080, 0.062), (-0.168, -0.153, 0.044), "foot.R"),
+    ("clavicle.L", (0.050, -0.005, 1.480), (0.315, 0.0, 1.500), "chest"),
+    ("upperarm.L", (0.315, 0.0, 1.500), (0.432, -0.055, 1.290), "clavicle.L"),
     ("forearm.L", (0.432, -0.055, 1.290), (0.372, -0.152, 1.145), "upperarm.L"),
     ("hand.L", (0.372, -0.152, 1.145), (0.366, -0.215, 1.115), "forearm.L"),
-    ("upperarm.R", (-0.315, 0.0, 1.500), (-0.430, -0.040, 1.285), "chest"),
+    ("clavicle.R", (-0.050, -0.005, 1.480), (-0.315, 0.0, 1.500), "chest"),
+    ("upperarm.R", (-0.315, 0.0, 1.500), (-0.430, -0.040, 1.285), "clavicle.R"),
     ("forearm.R", (-0.430, -0.040, 1.285), (-0.405, -0.140, 1.125), "upperarm.R"),
     ("hand.R", (-0.405, -0.140, 1.125), (-0.400, -0.205, 1.095), "forearm.R"),
 ]
@@ -2324,6 +2369,8 @@ def _knight_clips():
         "hips": {"yaw": 0.0, "pitch": 0.0, "forward": 0.0}, "head": {"pitch": 0.0},
         "thigh.L": {"pitch": 0.0}, "thigh.R": {"pitch": 0.0},
         "shin.L": {"pitch": 0.0}, "shin.R": {"pitch": 0.0},
+        "clavicle.L": {"yaw": 0.0}, "clavicle.R": {"yaw": 0.0},
+        "toe.L": {"pitch": 0.0}, "toe.R": {"pitch": 0.0},
     }
     clips["Attack"] = [
         (0, dict(rest)),
@@ -2551,6 +2598,8 @@ def write_readme_text():
         "Roots: Warrior (rigged), Knight (rigged), Wolf (rigged), Pine, Rock, Campfire.\n"
         "Warrior, Knight and Wolf carry an armature (WarriorSkeleton/KnightSkeleton/\n"
         "WolfSkeleton) with six actions each: Idle, Walk, Run, Attack, Hurt, Death.\n"
+        "Warrior and Knight have 21 bones each (a toe and a clavicle per side); the\n"
+        "Wolf has 19 (three segments per leg).\n"
         "Both swords are skinned to hand.R.\n"
         "GLB files are regenerated deterministically by build_assets.py next to this file;\n"
         "run: blender --background --factory-startup --python art-source/blender/build_assets.py\n"
