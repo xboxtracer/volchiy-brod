@@ -16,6 +16,7 @@
 """
 
 import json
+import math
 import os
 
 import unreal
@@ -32,6 +33,8 @@ REPORT_PATH = os.environ.get(
 MODELS_ROOT = "/Game/Models"
 TERRAIN_MATERIAL_DIR = "/Game/World"
 TERRAIN_MATERIAL_NAME = "M_TerrainVertexColor"
+# Godot-мир задан в метрах; UE работает в сантиметрах.
+UE_UNITS_PER_METER = 100.0
 
 report = {"map": MAP_PATH, "world_json": WORLD_JSON, "steps": [], "counts": {}, "errors": []}
 
@@ -49,41 +52,30 @@ def load_world():
 
 
 def godot_to_ue(position):
-    """Godot (x, y=вверх, z) -> UE (X=x, Y=z, Z=y)."""
+    """Godot (x, y=вверх, z) метры -> UE (X=-z, Y=x, Z=y) сантиметры.
+
+    Сохраняет правостороннюю ориентацию Godot: «вперёд» (-Z) становится
+    UE-«вперёд» (+X), «вправо» (+X) — UE-«вправо» (+Y).
+    """
     gx, gy, gz = position
-    return unreal.Vector(gx, gz, gy)
+    return unreal.Vector(
+        -gz * UE_UNITS_PER_METER,
+        gx * UE_UNITS_PER_METER,
+        gy * UE_UNITS_PER_METER,
+    )
 
 
 # --- материалы --------------------------------------------------------------
 
-def ensure_terrain_material():
+def find_terrain_material():
+    """Материал рельефа ищем, но не создаём: компиляция требует RHI.
+
+    Создаёт и компилирует его `unreal/tools/ue_finalize_level.py` в редакторе.
+    """
     path = TERRAIN_MATERIAL_DIR + "/" + TERRAIN_MATERIAL_NAME
     material = unreal.EditorAssetLibrary.load_asset(path)
     if material is None:
-        factory = unreal.MaterialFactoryNew()
-        material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
-            TERRAIN_MATERIAL_NAME, TERRAIN_MATERIAL_DIR, unreal.Material, factory
-        )
-        vertex_color = unreal.MaterialEditingLibrary.create_material_expression(
-            material, unreal.MaterialExpressionVertexColor, -420, 0
-        )
-        unreal.MaterialEditingLibrary.connect_material_property(
-            vertex_color, "RGB", unreal.MaterialProperty.MP_BASE_COLOR
-        )
-        roughness = unreal.MaterialEditingLibrary.create_material_expression(
-            material, unreal.MaterialExpressionConstant, -420, 180
-        )
-        roughness.set_editor_property("r", 0.96)
-        unreal.MaterialEditingLibrary.connect_material_property(
-            roughness, "", unreal.MaterialProperty.MP_ROUGHNESS
-        )
-        unreal.MaterialEditingLibrary.recompile_material(material)
-        unreal.EditorAssetLibrary.save_loaded_asset(material)
-        log("создан материал рельефа " + path)
-    # Первый проход: двусторонний, чтобы исключить вопрос об обходе вершин.
-    material.set_editor_property("two_sided", True)
-    unreal.MaterialEditingLibrary.recompile_material(material)
-    unreal.EditorAssetLibrary.save_loaded_asset(material)
+        log("материала %s ещё нет — создаст ue_finalize_level.py в редакторе" % path)
     return material
 
 
@@ -106,10 +98,37 @@ def asset_key_from_source(source):
     return os.path.splitext(name)[0]
 
 
-def resolve_prop_meshes(source):
-    key = asset_key_from_source(source)
-    folder = "%s/%s/StaticMeshes" % (MODELS_ROOT, key)
-    return static_meshes_in_folder(folder)
+def resolve_prop_meshes(kind, source):
+    if source:
+        key = asset_key_from_source(source)
+        folder = "%s/%s/StaticMeshes" % (MODELS_ROOT, key)
+        meshes = static_meshes_in_folder(folder)
+        if meshes:
+            return meshes
+    if kind == "ridge":
+        # Дальние хребты в Godot — процедурные призмы; в UE пока конус-заглушка.
+        cone = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Cone")
+        if cone is not None:
+            return [cone]
+    return []
+
+
+def godot_light_rotation(rot_deg):
+    """Godot DirectionalLight3D.rotation (градусы, порядок YXZ) -> Rotator UE.
+
+    Свет светит вдоль -Z узла; оси переводим тем же отображением, что и рельеф:
+    UE (X, Y, Z) = (-godot z, godot x, godot y).
+    """
+    x, y, _z = [math.radians(float(v)) for v in rot_deg]
+    vy = math.sin(x)
+    vz = -math.cos(x)
+    c2, s2 = math.cos(y), math.sin(y)
+    wx = vz * s2
+    wz = vz * c2
+    ux, uy, uz = -wz, wx, vy
+    pitch = math.degrees(math.asin(max(-1.0, min(1.0, uz))))
+    yaw = math.degrees(math.atan2(uy, ux))
+    return unreal.Rotator(pitch=pitch, yaw=yaw, roll=0.0)
 
 
 # --- уровень ----------------------------------------------------------------
@@ -121,65 +140,133 @@ def build():
 
     # Новая карта вместо старой.
     unreal.EditorLoadingAndSavingUtils.new_blank_map(True)
+    actor_subsystem = unreal.get_editor_subsystem(unreal.EditorActorSubsystem)
 
-    terrain_material = ensure_terrain_material()
+    terrain_material = find_terrain_material()
 
     # Рельеф.
-    terrain = unreal.EditorLevelLibrary.spawn_actor_from_class(
+    terrain = actor_subsystem.spawn_actor_from_class(
         unreal.VolchiyTerrain, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
     )
-    terrain.set_editor_property("terrain_material", terrain_material)
+    terrain.set_actor_label("VolchiyTerrain")
+    if terrain_material is not None:
+        terrain.set_editor_property("terrain_material", terrain_material)
     terrain.set_editor_property("world_json_path", WORLD_JSON)
     ok = terrain.rebuild_from_world_json()
     report["counts"]["terrain_vertices"] = terrain.get_editor_property("vertex_count")
     log("рельеф: %s, вершин %s" % (ok, report["counts"]["terrain_vertices"]))
 
-    # Свет и небо.
-    sun = unreal.EditorLevelLibrary.spawn_actor_from_class(
-        unreal.DirectionalLight, unreal.Vector(0, 0, 3000), unreal.Rotator(-38.0, -32.0, 0.0)
+    # Дальняя земля (Godot: плоскость size x size на высоте y).
+    far = world.get("far_ground") or {}
+    if far:
+        plane = unreal.EditorAssetLibrary.load_asset("/Engine/BasicShapes/Plane")
+        if plane is not None:
+            size_cm = float(far.get("size", 420.0)) * UE_UNITS_PER_METER
+            z_cm = float(far.get("y", 0.0)) * UE_UNITS_PER_METER
+            ground = actor_subsystem.spawn_actor_from_class(
+                unreal.StaticMeshActor, unreal.Vector(0.0, 0.0, z_cm), unreal.Rotator(0, 0, 0)
+            )
+            ground.set_actor_label("FarGround")
+            ground.static_mesh_component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            ground.static_mesh_component.set_static_mesh(plane)
+            ground.set_actor_scale3d(unreal.Vector(size_cm / 100.0, size_cm / 100.0, 1.0))
+            ground.static_mesh_component.set_cast_shadow(False)
+            log("дальняя земля: %.0f x %.0f м на Z=%.1f м" % (
+                float(far.get("size", 420.0)), float(far.get("size", 420.0)),
+                float(far.get("y", 0.0))))
+
+    # Свет и небо — параметры берём из world.json (Godot Environment).
+    env = world.get("environment") or {}
+    sun_cfg = env.get("sun") or {}
+    sun_rot = godot_light_rotation(sun_cfg.get("rotation_degrees", [-38.0, -32.0, 0.0]))
+    sun = actor_subsystem.spawn_actor_from_class(
+        unreal.DirectionalLight, unreal.Vector(0, 0, 3000), sun_rot
     )
-    sun.light_component.set_editor_property("intensity", 4.0)
+    sun.light_component.set_editor_property("intensity", 3.0)
+    lc = sun_cfg.get("light_color", [1.0, 0.89, 0.76])
     sun.light_component.set_editor_property(
-        "light_color", unreal.Color(r=255, g=227, b=194, a=255)
+        "light_color",
+        unreal.Color(
+            r=int(round(lc[0] * 255)), g=int(round(lc[1] * 255)),
+            b=int(round(lc[2] * 255)), a=255,
+        ),
     )
-    unreal.EditorLevelLibrary.spawn_actor_from_class(
+    log("солнце: rot=%s (pitch=%.1f yaw=%.1f) energy=%.2f" % (
+        sun_cfg.get("rotation_degrees"), sun_rot.pitch, sun_rot.yaw,
+        float(sun_cfg.get("light_energy", 1.25))))
+    actor_subsystem.spawn_actor_from_class(
         unreal.SkyLight, unreal.Vector(0, 0, 500), unreal.Rotator(0, 0, 0)
     )
-    unreal.EditorLevelLibrary.spawn_actor_from_class(
+    actor_subsystem.spawn_actor_from_class(
         unreal.SkyAtmosphere, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
     )
-    unreal.EditorLevelLibrary.spawn_actor_from_class(
+    fog = actor_subsystem.spawn_actor_from_class(
         unreal.ExponentialHeightFog, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
     )
+    fog_cfg = env.get("fog") or {}
+    try:
+        fog.component.set_editor_property("fog_density", float(fog_cfg.get("density", 0.011)))
+        fog.component.set_editor_property("fog_height_falloff", 0.0)
+        log("туман: density=%.4f (Godot)" % float(fog_cfg.get("density", 0.011)))
+    except Exception as exc:  # noqa: BLE001
+        log("туман: не удалось задать плотность (%s)" % exc)
     log("свет: DirectionalLight + SkyLight + SkyAtmosphere + HeightFog")
 
     # Растительность, валуны, костёр.
     mesh_cache = {}
     unknown_sources = set()
+    spawn_errors = []
     spawned = 0
     for prop in world.get("props", []):
-        source = prop.get("source", "")
-        if source not in mesh_cache:
-            mesh_cache[source] = resolve_prop_meshes(source)
-            if not mesh_cache[source]:
-                unknown_sources.add(source)
-        meshes = mesh_cache[source]
+        kind = prop.get("kind", "")
+        source = prop.get("source") or ""
+        cache_key = (kind, source)
+        if cache_key not in mesh_cache:
+            mesh_cache[cache_key] = resolve_prop_meshes(kind, source)
+            if not mesh_cache[cache_key]:
+                unknown_sources.add("%s/%s" % (kind, source or "-"))
+        meshes = mesh_cache[cache_key]
         if not meshes:
             continue
         location = godot_to_ue(prop["position"])
         yaw = -float(prop.get("yaw", 0.0))
-        scale = float(prop.get("scale", 1.0))
+        if kind == "ridge":
+            # Конус движка: база radius 50, высота 100, центр на середине высоты.
+            h_cm = float(prop.get("height", 1.0)) * UE_UNITS_PER_METER
+            r_cm = float(prop.get("base_radius", 1.0)) * UE_UNITS_PER_METER
+            scale3d = unreal.Vector(r_cm / 50.0, r_cm / 50.0, h_cm / 100.0)
+            location = unreal.Vector(location.x, location.y, location.z + h_cm / 2.0)
+        else:
+            scale = float(prop.get("scale", 1.0))
+            scale3d = unreal.Vector(scale, scale, scale)
         for mesh in meshes:
-            actor = unreal.EditorLevelLibrary.spawn_actor_from_object(
-                mesh, location, unreal.Rotator(0.0, yaw, 0.0)
-            )
-            if actor is not None:
-                actor.set_actor_label("%s_%d" % (asset_key_from_source(source), spawned))
-                actor.set_actor_scale3d(unreal.Vector(scale, scale, scale))
-                spawned += 1
+            try:
+                actor = actor_subsystem.spawn_actor_from_class(
+                    # Только именованные аргументы: позиционный порядок Rotator
+                    # в Python-биндинге не (roll, pitch, yaw), и поворот молча
+                    # уходил в pitch (проверено ue_probe_level.py).
+                    unreal.StaticMeshActor, location, unreal.Rotator(yaw=yaw)
+                )
+            except Exception as exc:  # noqa: BLE001
+                spawn_errors.append("%s: %s" % (kind, exc))
+                continue
+            if actor is None:
+                spawn_errors.append("%s: spawn вернул None" % kind)
+                continue
+            component = actor.static_mesh_component
+            component.set_mobility(unreal.ComponentMobility.MOVABLE)
+            component.set_static_mesh(mesh)
+            actor.set_actor_label("%s_%d" % (kind or "prop", spawned))
+            actor.set_actor_scale3d(scale3d)
+            spawned += 1
     report["counts"]["prop_actors"] = spawned
+    report["counts"]["mesh_sources"] = {
+        "%s/%s" % key: len(value) for key, value in mesh_cache.items()
+    }
     if unknown_sources:
         report["errors"].append("нет мешей для источников: %s" % sorted(unknown_sources))
+    if spawn_errors:
+        report["errors"].append("ошибки спавна: %s" % spawn_errors[:8])
     log("объектов размещено: %d" % spawned)
 
     # Сохранить карту.

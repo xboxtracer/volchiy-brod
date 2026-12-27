@@ -1,0 +1,107 @@
+# Журнал: перенос «Волчий брод — Северный тракт» на Unreal Engine 5.9
+
+Ветка `ue-migration`, worktree `.worktrees/ue-migration`. Godot-срез (`godot/`) — замороженный
+эталон. Записи в обратном хронологическом порядке внутри этапа.
+
+## Этап 1. Проект, контент, участок 64×64 м (27.12.2026)
+
+### 1.1. Гейт и каркас проекта
+
+- Движок: `D:\Epic Games\UE_5.9`, версия `5.9.0-61469031+++UE5+Release-5.9`.
+  Тулчейн: VS Build Tools 2022 (`D:\VS2022BT`), MSVC `14.44.35207`, Windows SDK `10.0.26100`.
+- UE 5.9 ругался `Could not find NetFxSDK install dir` (editor-таргет тянет `SwarmInterface`,
+  а ключа `NETFXSDK` в реестре и файлов `metahost.h`/`mscoree.lib` на машине нет). Обошли без
+  админа: `MicrosoftPlatformSDK.TryGetNetFxSdkInstallDir` принимает каталог из реестра без
+  проверки файлов и читает `HKCU` — создали
+  `HKCU\SOFTWARE\Microsoft\Microsoft SDKs\NETFXSDK\4.6.2` → `KitsInstallationFolder` на пустой
+  каталог. Установленный движок идёт с уже собранными модулями, `SwarmInterface` не пересобирается,
+  поэтому проверки правил достаточно. Подробности — `docs/ue-migration-plan.md`, раздел 0.
+- Проект `unreal/VolchiyBrodUe`: C++ Third Person-каркас (без Lyra). Плагины: EnhancedInput,
+  PythonScriptPlugin, InterchangeEditor, GeometryScripting, ModelingToolsEditorMode,
+  ProceduralMeshComponent.
+- Сборка: `Build.bat VolchiyBrodUeEditor Win64 Development -Project=...` → `Result: Succeeded`.
+- Headless-автоматизация: `UnrealEditor-Cmd.exe <proj> -run=PythonScript -script=<py>
+  -unattended -nopause -nosplash -nullrhi -stdout`. Smoke-тест (`unreal/tools/ue_smoke.py`)
+  → `Success - 0 error(s)`, пик 1,8 ГиБ; Interchange, AssetTools, EditorAssetLibrary доступны.
+
+### 1.2. Импорт моделей (11 GLB → Interchange)
+
+`unreal/tools/ue_import_glb.py`, 25 с, пик 3,2 ГиБ, 0 ошибок. Итог в `Content/Models/`:
+116 ассетов — 6 `SkeletalMesh`, 5 `Skeleton`, 30 `AnimSequence`, 7 `StaticMesh`,
+6 `PhysicsAsset`, 44 `MaterialInstanceConstant`, 18 `Texture2D`.
+
+Проверка (`unreal/tools/ue_inspect_assets.py` + независимый `unreal/tools/inspect_glb.py`):
+
+| Модель | Кости | Треугольники | Клипы |
+|---|---|---|---|
+| `warrior.glb` (герой) | 21 | 49 999 | Idle 2,0 / Walk 0,8 / Run 0,533 / Attack 0,6 / Hurt 0,4 / Death 1,5 |
+| `knight.glb` | 21 | 4 254 | те же 6 |
+| `knight_trellis2_anim.glb` | 21 | 118 429 | те же 6 |
+| `wolf.glb` | 19 | 1 608 | Attack 1,0 / Death 1,2 / прочие те же |
+| `wolf_trellis2_anim.glb` | 19 | 119 999 | те же 6 |
+| `fir/pine/rock/campfire` | — | 5 000 / 658 / 542 / 1 082 | — |
+
+Ретаргет не нужен: у мешей и клипов один скелет (`hips`-корень, отдельной root-кости нет),
+свои шесть клипов уже на нужном риге. Длительности в UE совпали с Godot (удар 0,6 с и т. д.).
+
+### 1.3. Генератор мира: точное воспроизведение Godot RNG
+
+Рельеф, тропа и расстановка леса в Godot — процедурные (чистая функция от seed). Чтобы UE получил
+тот же мир, портирован `RandomNumberGenerator` из Godot 4.8 (`core/math/random_pcg.h`):
+
+- `pcg32` (state/inc uint64), `seed(s)` = `pcg32_srandom_r(seed, DEFAULT_INC)`,
+  где `DEFAULT_INC = 1442695040888963407`;
+- `randi()` — один `pcg32_random_r`;
+- `randf()` — **две** выборки: `proto = randi()`, `sig = randi() | 0x80000001`,
+  результат `float32(sig) * 2^(-32 - clz32(proto))` (не наивное `rand()/2^32`).
+
+Всё сверено с живым Godot 4.8 (значения `randi`, `randf` и фазы `_phase_a..h`, снятые в отдельном
+временном проекте, чтобы не трогать замороженный `godot/`). Порт — `unreal/tools/godot_rng.py`,
+самопроверка печатает `RNG_SELFTEST_OK`. Генератор мира — `unreal/tools/world_gen.py`
+(пишет `unreal/Data/world.json`), спецификация — `docs/ue-world-spec.md`.
+
+### 1.4. Участок в UE
+
+- `AVolchiyTerrain` (`Source/VolchiyBrodUe/World/VolchiyTerrain.*`) строит рельеф
+  `UProceduralMeshComponent` из `unreal/Data/world.json` (высоты + вершинные цвета, нормали из
+  конечных разностей, коллизия включена). Отображение осей (метры Godot → сантиметры UE):
+  `X = -godot_z`, `Y = godot_x`, `Z = godot_y`; поворот актёра `Yaw_UE = -godot_yaw`.
+  Рельеф `SetCastShadow(false)`, как в Godot.
+- `unreal/tools/ue_build_level.py` создаёт карту `/Game/Maps/Main` (9409 вершин рельефа):
+  лес/валуны/костёр/хребты из импортированных мешей, дальняя земля (`Plane` 420×420 м на
+  Z=−2,6 м, `cast_shadow=false`), `DirectionalLight` (оси/цвет/энергия из `world.json.environment.sun`),
+  `SkyLight`, `SkyAtmosphere`, `ExponentialHeightFog` (плотность 0,011 из Godot).
+  Материал рельефа — `M_TerrainVertexColor` (вершинный цвет → BaseColor).
+- `unreal/tools/ue_finalize_level.py` (запускается в редакторе) создаёт/назначает материалы
+  рельефа и дальней земли; при повторном прогоне только назначает, не перекомпилирует.
+- Карта по умолчанию задана в `Config/DefaultEngine.ini`.
+
+**Ошибка осей поворота (исправлена).** В Python-биндинге UE порядок позиционных аргументов
+`unreal.Rotator(...)` — не `(roll, pitch, yaw)`, поэтому `Rotator(0.0, yaw, 0.0)` молча клал
+наклон в `pitch` и все пропы стояли «носом вниз». Перешли на именованный `Rotator(yaw=yaw)`.
+Проверка — `unreal/tools/ue_probe_level.py`: 56/56 неповоротных по X/Y пропов имеют чистый Z-yaw
+= −godot_yaw, все позиции X/Y совпадают до сантиметра, у хребтов-конусов основание на земле.
+
+### 1.5. Визуальная проверка участка
+
+Съёмка — `unreal/tools/ue_capture.py` в полноценной сессии редактора (нужен RHI). Автозапуск —
+`Content/Python/init_unreal.py`, включается переменной `VB_CAPTURE_SCRIPT`: в UE 5.9 аргумента
+`-ExecutePythonScript` **нет**. Камера — `LevelEditorSubsystem.set_level_viewport_camera_info`,
+кадр — `AutomationLibrary.take_high_res_screenshot(res_x, res_y, filename, force_game_view)`
+(только именованные аргументы). Проблемы и выводы:
+
+- **Сетка на земле — пол/сетка вьюпорта редактора**, не геометрия: выключается флагами
+  `ShowFlag.Floor 0` / `ShowFlag.Grid 0` (проверено `unreal/tools/ue_diag_floor.py`). В игре её нет.
+- Подмена материалов рельефа и дальней земли (`ue_diag_hide.py`, `ue_fix_materials.py`) показала,
+  что передний план до замены был именно рельефом: сетка сбивала с толку и «проявлялась» на нём.
+- Итог: участок, тропа (вершинный цвет), снежные ели, валуны, костёр, дальние хребты и тени
+  узнаваемы и соответствуют Godot-эталону. Кадры — `ue_overview`, `ue_trail_player`, `ue_campfire`,
+  `ue_forest_air`.
+
+### 1.6. Заметки и открытые вопросы
+
+- Материал рельефа пока двусторонний (`two_sided=true`) — убрать после подтверждения обхода
+  вершин; обход задан как `(a,c,b)`, `(b,c,d)`.
+- Высокое качество (620 кустов травы, 140 папоротников через MultiMesh) — не портировано,
+  планируется Instanced Static Mesh на этапе качества.
+- Хребты — конусы-заглушки (`/Engine/BasicShapes/Cone`); в Godot это процедурные призмы.

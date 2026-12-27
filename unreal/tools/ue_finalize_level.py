@@ -1,0 +1,201 @@
+"""Финальная отделка уровня в редакторе: материалы и их компиляция.
+
+Компиляция материалов требует RHI, поэтому в headless-сборке
+(`unreal/tools/ue_build_level.py`) материалы не создаются. Этот шаг достраивает
+их в полноценном редакторе: создаёт/ремонтирует материалы рельефа и дальней
+земли, назначает их актёрам карты и сохраняет ассеты и карту.
+
+Запускать в редакторе (через `Content/Python/init_unreal.py` и переменную
+`VB_CAPTURE_SCRIPT`) или вызывать `run()` из `ue_capture.py`.
+
+Переменные среды:
+  VB_WORLD_JSON  world.json (по умолчанию <repo>/unreal/Data/world.json)
+  VB_MAP_PATH    путь карты (по умолчанию /Game/Maps/Main)
+"""
+
+import json
+import os
+
+import unreal
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+WORLD_JSON = os.environ.get(
+    "VB_WORLD_JSON", os.path.join(os.path.dirname(HERE), "Data", "world.json")
+)
+MAP_PATH = os.environ.get("VB_MAP_PATH", "/Game/Maps/Main")
+WORLD_DIR = "/Game/World"
+
+TERRAIN_MATERIAL = "M_TerrainVertexColor"
+GROUND_MATERIAL = "M_FarGround"
+TERRAIN_LABEL = "VolchiyTerrain"
+FAR_GROUND_LABEL = "FarGround"
+
+
+def _log(message):
+    unreal.log("[ue_finalize] " + message)
+
+
+def _average_ground_color():
+    """Цвет дальней земли: albedo из world.json (иначе средний цвет рельефа)."""
+    try:
+        with open(WORLD_JSON, "r", encoding="utf-8") as handle:
+            world = json.load(handle)
+        albedo = world.get("environment", {}).get("far_ground", {}).get("albedo")
+        if albedo:
+            return tuple(round(float(v), 4) for v in albedo[:3])
+    except Exception:  # noqa: BLE001
+        pass
+    try:
+        with open(WORLD_JSON, "r", encoding="utf-8") as handle:
+            colors = json.load(handle)["terrain"]["colors"]
+    except Exception:  # noqa: BLE001
+        return (0.28, 0.32, 0.26)
+    if not colors:
+        return (0.28, 0.32, 0.26)
+    n = len(colors)
+    sums = [0.0, 0.0, 0.0]
+    for rgb in colors:
+        for i in range(3):
+            sums[i] += float(rgb[i])
+    return tuple(round(s / n, 4) for s in sums)
+
+
+def _load_or_create(name):
+    path = WORLD_DIR + "/" + name
+    material = unreal.EditorAssetLibrary.load_asset(path)
+    if material is not None:
+        return material, False
+    factory = unreal.MaterialFactoryNew()
+    material = unreal.AssetToolsHelpers.get_asset_tools().create_asset(
+        name, WORLD_DIR, unreal.Material, factory
+    )
+    return material, True
+
+
+def _connect_roughness(material, value, x=380, y=0):
+    rough = unreal.MaterialEditingLibrary.create_material_expression(
+        material, unreal.MaterialExpressionConstant, x, y
+    )
+    rough.set_editor_property("r", value)
+    unreal.MaterialEditingLibrary.connect_material_property(
+        rough, "", unreal.MaterialProperty.MP_ROUGHNESS
+    )
+
+
+def ensure_terrain_material():
+    """Вершинные цвета -> BaseColor (рельеф и растительность)."""
+    material, created = _load_or_create(TERRAIN_MATERIAL)
+    if created:
+        vertex_color = unreal.MaterialEditingLibrary.create_material_expression(
+            material, unreal.MaterialExpressionVertexColor, -400, 0
+        )
+        unreal.MaterialEditingLibrary.connect_material_property(
+            vertex_color, "RGB", unreal.MaterialProperty.MP_BASE_COLOR
+        )
+        _connect_roughness(material, 0.95)
+        material.set_editor_property("two_sided", True)
+        unreal.MaterialEditingLibrary.recompile_material(material)
+        unreal.EditorAssetLibrary.save_loaded_asset(material)
+        _log("материал рельефа создан и скомпилирован: %s/%s" % (WORLD_DIR, TERRAIN_MATERIAL))
+    else:
+        # Существующий материал не трогаем: перекомпиляция сбрасывает кэш
+        # шейдеров, и кадр до готовности покажет дефолтный WorldGridMaterial.
+        _log("материал рельефа уже есть: %s/%s" % (WORLD_DIR, TERRAIN_MATERIAL))
+    return material
+
+
+def ensure_ground_material(color):
+    """Ровный цвет для дальней земли."""
+    material, created = _load_or_create(GROUND_MATERIAL)
+    if created:
+        constant = unreal.MaterialEditingLibrary.create_material_expression(
+            material, unreal.MaterialExpressionConstant3Vector, -400, 0
+        )
+        constant.set_editor_property(
+            "constant", unreal.LinearColor(color[0], color[1], color[2], 1.0)
+        )
+        unreal.MaterialEditingLibrary.connect_material_property(
+            constant, "", unreal.MaterialProperty.MP_BASE_COLOR
+        )
+        _connect_roughness(material, 0.98)
+        unreal.MaterialEditingLibrary.recompile_material(material)
+        unreal.EditorAssetLibrary.save_loaded_asset(material)
+        _log("материал дальней земли создан и скомпилирован: %s/%s цвет=%s"
+             % (WORLD_DIR, GROUND_MATERIAL, str(color)))
+    else:
+        _log("материал дальней земли уже есть: %s/%s" % (WORLD_DIR, GROUND_MATERIAL))
+    return material
+
+
+def _find_actor(label):
+    for actor in unreal.EditorLevelLibrary.get_all_level_actors():
+        if actor.get_actor_label() == label:
+            return actor
+    return None
+
+
+def run():
+    """Создать материалы, назначить их актёрам и сохранить карту."""
+    report = {"materials": [], "assigned": [], "errors": []}
+
+    ground_color = _average_ground_color()
+    try:
+        terrain_material = ensure_terrain_material()
+        report["materials"].append(TERRAIN_MATERIAL)
+    except Exception as exc:  # noqa: BLE001
+        terrain_material = None
+        report["errors"].append("terrain material: %s" % exc)
+    try:
+        ground_material = ensure_ground_material(ground_color)
+        report["materials"].append(GROUND_MATERIAL)
+    except Exception as exc:  # noqa: BLE001
+        ground_material = None
+        report["errors"].append("ground material: %s" % exc)
+
+    terrain = _find_actor(TERRAIN_LABEL)
+    if terrain is not None and terrain_material is not None:
+        try:
+            terrain.set_editor_property("terrain_material", terrain_material)
+            ok = terrain.rebuild_from_world_json()
+            report["assigned"].append("terrain(rebuild=%s)" % ok)
+        except Exception as exc:  # noqa: BLE001
+            report["errors"].append("terrain assign: %s" % exc)
+    elif terrain is None:
+        report["errors"].append("нет актёра %s" % TERRAIN_LABEL)
+
+    ground = _find_actor(FAR_GROUND_LABEL)
+    if ground is not None and ground_material is not None:
+        try:
+            ground.static_mesh_component.set_material(0, ground_material)
+            report["assigned"].append("far_ground")
+        except Exception as exc:  # noqa: BLE001
+            report["errors"].append("far ground assign: %s" % exc)
+    elif ground is None:
+        report["errors"].append("нет актёра %s" % FAR_GROUND_LABEL)
+
+    # Дальние хребты — заглушки-конусы: тем же материалом, что и дальняя земля,
+    # чтобы силуэт не выделялся чёрным.
+    if ground_material is not None:
+        ridges = 0
+        for actor in unreal.EditorLevelLibrary.get_all_level_actors():
+            if str(actor.get_actor_label()).startswith("ridge"):
+                try:
+                    actor.static_mesh_component.set_material(0, ground_material)
+                    ridges += 1
+                except Exception:  # noqa: BLE001
+                    pass
+        report["assigned"].append("ridges:%d" % ridges)
+
+    try:
+        world = unreal.EditorLevelLibrary.get_editor_world()
+        saved = unreal.EditorLoadingAndSavingUtils.save_map(world, MAP_PATH)
+        report["saved"] = bool(saved)
+    except Exception as exc:  # noqa: BLE001
+        report["errors"].append("save map: %s" % exc)
+
+    _log("итог: %s" % json.dumps(report, ensure_ascii=False))
+    return report
+
+
+if __name__ == "__main__":
+    run()

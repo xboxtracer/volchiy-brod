@@ -15,6 +15,8 @@ AVolchiyTerrain::AVolchiyTerrain()
 	Terrain = CreateDefaultSubobject<UProceduralMeshComponent>(TEXT("Terrain"));
 	Terrain->bUseAsyncCooking = false;
 	Terrain->SetCollisionProfileName(TEXT("BlockAll"));
+	// Godot: terrain_material.cast_shadow = false.
+	Terrain->SetCastShadow(false);
 	SetRootComponent(Terrain);
 }
 
@@ -36,8 +38,11 @@ float AVolchiyTerrain::HeightAt(float X, float Y) const
 	{
 		return 0.0f;
 	}
-	const float FX = (X - X0) / Step;
-	const float FY = (Y - Y0) / Step;
+	// Вход в UE-сантиметрах: X = -godot z, Y = godot x; сетка хранится в метрах.
+	const float GodotX = Y / 100.0f;
+	const float GodotZ = -X / 100.0f;
+	const float FX = (GodotX - X0) / Step;
+	const float FY = (GodotZ - Y0) / Step;
 	const int32 IX = FMath::Clamp(FMath::FloorToInt(FX), 0, Row - 2);
 	const int32 IY = FMath::Clamp(FMath::FloorToInt(FY), 0, Row - 2);
 	const float TX = FMath::Clamp(FX - IX, 0.0f, 1.0f);
@@ -46,7 +51,7 @@ float AVolchiyTerrain::HeightAt(float X, float Y) const
 	const auto H = [this](int32 IX, int32 IY) { return Heights[IY * Row + IX]; };
 	const float Top = FMath::Lerp(H(IX, IY), H(IX + 1, IY), TX);
 	const float Bottom = FMath::Lerp(H(IX, IY + 1), H(IX + 1, IY + 1), TX);
-	return FMath::Lerp(Top, Bottom, TY);
+	return FMath::Lerp(Top, Bottom, TY) * 100.0f;
 }
 
 bool AVolchiyTerrain::RebuildFromWorldJson()
@@ -108,27 +113,28 @@ bool AVolchiyTerrain::RebuildFromWorldJson()
 	UVs.SetNum(NewRow * NewRow);
 	Colors.SetNum(NewRow * NewRow);
 
-	// Godot: x — вправо, z — «север(-Z)/юг», высота — вверх.
-	// UE: X = godot x, Y = godot z, Z = высота.
+	// Godot: x — вправо, y — вверх, z — назад (метры).
+	// UE: X = -godot z, Y = godot x, Z = godot y; сантиметры.
+	constexpr float CmPerMeter = 100.0f;
 	const auto NodeAt = [&](int32 IX, int32 IY) { return IY * NewRow + IX; };
 	for (int32 IY = 0; IY < NewRow; ++IY)
 	{
 		for (int32 IX = 0; IX < NewRow; ++IX)
 		{
 			const int32 Index = NodeAt(IX, IY);
-			const float GX = NewX0 + IX * NewStep;
-			const float GY = NewZ0 + IY * NewStep;
-			const float H = Heights[Index];
-			Vertices[Index] = FVector(GX, GY, H);
+			const float GX = NewX0 + IX * NewStep; // godot x, м
+			const float GZ = NewZ0 + IY * NewStep; // godot z, м
+			const float H = Heights[Index];        // godot y, м
+			Vertices[Index] = FVector(-GZ, GX, H) * CmPerMeter;
 
-			// Нормаль из конечных разностей по сетке.
+			// Нормаль из конечных разностей по сетке (наклон безразмерен).
 			const int32 Left = NodeAt(FMath::Max(IX - 1, 0), IY);
 			const int32 Right = NodeAt(FMath::Min(IX + 1, NewRow - 1), IY);
 			const int32 Back = NodeAt(IX, FMath::Max(IY - 1, 0));
 			const int32 Front = NodeAt(IX, FMath::Min(IY + 1, NewRow - 1));
-			const float DX = (Heights[Right] - Heights[Left]) / (2.0f * NewStep);
-			const float DY = (Heights[Front] - Heights[Back]) / (2.0f * NewStep);
-			Normals[Index] = FVector(-DX, -DY, 1.0f).GetSafeNormal();
+			const float DHdX = (Heights[Right] - Heights[Left]) / (2.0f * NewStep); // d/d(godot x)
+			const float DHdZ = (Heights[Front] - Heights[Back]) / (2.0f * NewStep); // d/d(godot z)
+			Normals[Index] = FVector(DHdZ, -DHdX, 1.0f).GetSafeNormal();
 
 			UVs[Index] = FVector2D(static_cast<float>(IX) / (NewRow - 1),
 								   static_cast<float>(IY) / (NewRow - 1));
