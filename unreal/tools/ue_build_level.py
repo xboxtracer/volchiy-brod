@@ -269,6 +269,22 @@ def build():
         report["errors"].append("ошибки спавна: %s" % spawn_errors[:8])
     log("объектов размещено: %d" % spawned)
 
+    # Стартовая точка героя (godot starts.player -> PlayerStart).
+    starts = world.get("starts") or {}
+    player_start = starts.get("player")
+    if player_start:
+        px, pz = float(player_start[0]), float(player_start[1])
+        start_loc = godot_to_ue([px, 0.0, pz])
+        start_loc.z = terrain.height_at(start_loc.x, start_loc.y)
+        player_start_actor = actor_subsystem.spawn_actor_from_class(
+            unreal.PlayerStart, start_loc, unreal.Rotator(yaw=0.0)
+        )
+        player_start_actor.set_actor_label("PlayerStart")
+        log("PlayerStart: godot(%.2f, %.2f) -> UE(%.0f, %.0f, %.0f)" % (
+            px, pz, start_loc.x, start_loc.y, start_loc.z))
+    else:
+        report["errors"].append("в world.json нет starts.player")
+
     # Сохранить карту.
     saved = unreal.EditorLoadingAndSavingUtils.save_map(
         unreal.EditorLevelLibrary.get_editor_world(), MAP_PATH

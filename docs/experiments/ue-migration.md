@@ -105,3 +105,44 @@
 - Высокое качество (620 кустов травы, 140 папоротников через MultiMesh) — не портировано,
   планируется Instanced Static Mesh на этапе качества.
 - Хребты — конусы-заглушки (`/Engine/BasicShapes/Cone`); в Godot это процедурные призмы.
+
+## 2. Герой (этап 2)
+
+### 2.1. Почему `APawn`, а не `ACharacter`
+
+В Godot-эталоне у героя нет гравитации, прыжка, переката и захвата цели: движение — прямой
+перенос позиции на рельеф (`world_chunk.height_at`) с выталкиванием из препятствий
+(`world_chunk.resolve_position`) и обрезкой границей участка. Поэтому `ACharacter` с
+`CharacterMovementComponent` исказил бы поведение; взят `APawn` с капсулой (r=40 см, полувысота
+88 см, коллизия выключена) и камерой `UCameraComponent`, которую `Tick` ставит вручную по
+формулам `camera_rig.gd` (без `SpringArm`).
+
+### 2.2. Корень-«ноги» и сериализация данных
+
+Два типовых промаха UE, оба пойманы на старте героя (он оказывался в UE(0,0,0), а не на
+`PlayerStart`):
+
+- **Корень актора.** Если корневой компонент — капсула со смещением `+88` см, вызов
+  `SetRelativeLocation` у корня **перемещает весь актор**, затирая точку спавна. Правильно —
+  `USceneComponent`-корень на ступнях, капсула и меш — дочерние (`+88` и `0`). Тогда
+  `ActorLocation` = точка на земле, как godot-позиция.
+- **UPROPERTY.** Данные для геймплея (сетка высот `Heights`/`Row`/`X0`/`Y0`/`Step`,
+  `WalkLimitM`, `Obstacles`) обязаны быть `UPROPERTY` — иначе они **не попадают в карту**;
+  визуальный меш `ProceduralMeshComponent` сохранится, а `height_at`/`resolve_position` на
+  старте вернут 0 и точка схлопнется в (0,0). Проверка: `unreal/tools/ue_probe_terrain.py`
+  (`walk_limit_m=29.2`, `obstacle_count=55`). Плюс страховка — `AVolchiyTerrain::BeginPlay`
+  перечитывает `world.json`, если данных нет.
+
+### 2.3. Старт героя и инструменты
+
+- `PlayerStart` ставится `ue_build_level.py` в `starts.player`; но истина о старте — `world.json`
+  (`starts.player`), поэтому `AVolchiyHero::BeginPlay` вызывает `PlaceAt` по данным рельефа.
+- Enhanced Input собирается **в рантайме** (`UInputAction`/`UInputMappingContext` через
+  `NewObject`, цифровые клавиши с `UInputModifierNegate`), чтобы не плодить ассеты.
+- Съёмка игрового вида — `unreal/tools/ue_capture_play.py` (PIE + `take_high_res_screenshot`
+  с `force_game_view=True`, ракурсы `play_behind/right/front/left`); `get_pie_worlds(False)`
+  требует аргумент `include_dedicated_server`.
+- Паритетный тест — `unreal/tools/ue_test_hero.py` (PIE, виртуальный ввод через `DebugSetMove`,
+  `DebugAttack`): **24/24 ок** — старт godot(1.257, 15.0), высота на рельефе, Idle/Walk/Run,
+  спринт быстрее шага, граница 29.2 м не пройдена (27.26), удар/кулдаун, `Attack`, `Hurt`,
+  урон 30 → hp 70, смерть, мёртвый не бьёт.

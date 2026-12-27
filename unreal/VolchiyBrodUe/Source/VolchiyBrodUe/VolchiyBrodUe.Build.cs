@@ -6,6 +6,10 @@ public class VolchiyBrodUe : ModuleRules
 	{
 		PCHUsage = PCHUsageMode.UseExplicitOrSharedPCHs;
 
+		// Корень модуля в путях включения: подпапки (Game/, World/, ...) были
+		// бы иначе недоступны по имени, а только как "VolchiyBrodUe/...".
+		PublicIncludePaths.Add(ModuleDirectory);
+
 		PublicDependencyModuleNames.AddRange(new string[]
 		{
 			"Core",

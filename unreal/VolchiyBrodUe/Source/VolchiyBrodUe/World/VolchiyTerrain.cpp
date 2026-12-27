@@ -20,6 +20,20 @@ AVolchiyTerrain::AVolchiyTerrain()
 	SetRootComponent(Terrain);
 }
 
+void AVolchiyTerrain::BeginPlay()
+{
+	Super::BeginPlay();
+	// Страховка: если карта сохранена без данных (или world.json обновлён),
+	// перечитываем JSON на старте, чтобы геймплей не работал «вслепую».
+	if (Row <= 1 || Heights.Num() < Row * Row)
+	{
+		UE_LOG(LogTemp, Warning,
+			   TEXT("[Volchiy] данных рельефа в карте нет (row=%d, heights=%d) — перечитываю world.json"),
+			   Row, Heights.Num());
+		RebuildFromWorldJson();
+	}
+}
+
 FString AVolchiyTerrain::ResolvedJsonPath() const
 {
 	FString Path = WorldJsonPath;
@@ -52,6 +66,45 @@ float AVolchiyTerrain::HeightAt(float X, float Y) const
 	const float Top = FMath::Lerp(H(IX, IY), H(IX + 1, IY), TX);
 	const float Bottom = FMath::Lerp(H(IX, IY + 1), H(IX + 1, IY + 1), TX);
 	return FMath::Lerp(Top, Bottom, TY) * 100.0f;
+}
+
+float AVolchiyTerrain::HeightAtGodot(float GodotX, float GodotZ) const
+{
+	// UE: X = -godot z, Y = godot x; сантиметры.
+	return HeightAt(-GodotZ * 100.0f, GodotX * 100.0f) / 100.0f;
+}
+
+FVector2D AVolchiyTerrain::ResolvePositionGodot(FVector2D Point, float Radius) const
+{
+	// Порт godot world_chunk.gd:resolve_position (два прохода).
+	const float Limit = WalkLimitM;
+	FVector2D Result(
+		FMath::Clamp(Point.X, -Limit, Limit),
+		FMath::Clamp(Point.Y, -Limit, Limit));
+	for (int32 Pass = 0; Pass < 2; ++Pass)
+	{
+		for (const FVolchiyObstacle& Obstacle : Obstacles)
+		{
+			const FVector2D Center(Obstacle.X, Obstacle.Z);
+			const float MinDistance = Obstacle.Radius + Radius;
+			const FVector2D Offset = Result - Center;
+			const float Distance = Offset.Size();
+			if (Distance < MinDistance)
+			{
+				if (Distance < 0.0001f)
+				{
+					Result = Center + FVector2D(MinDistance, 0.0f);
+				}
+				else
+				{
+					Result = Center + Offset * (MinDistance / Distance);
+				}
+			}
+		}
+		Result.X = FMath::Clamp(Result.X, -Limit, Limit);
+		Result.Y = FMath::Clamp(Result.Y, -Limit, Limit);
+	}
+	return Result;
 }
 
 bool AVolchiyTerrain::RebuildFromWorldJson()
@@ -183,7 +236,59 @@ bool AVolchiyTerrain::RebuildFromWorldJson()
 	Step = NewStep;
 	VertexCount = Vertices.Num();
 
-	UE_LOG(LogTemp, Display, TEXT("[Volchiy] рельеф собран: %d вершин, %d треугольников из %s"),
-		   VertexCount, Triangles.Num() / 3, *Path);
+	// Проходимость: граница участка и круги препятствий (метры Godot).
+	WalkLimitM = static_cast<float>(Root->GetNumberField(TEXT("walk_limit")));
+	Obstacles.Reset();
+	const TArray<TSharedPtr<FJsonValue>>* ObstacleValues = nullptr;
+	const TArray<TSharedPtr<FJsonValue>>* RadiusValues = nullptr;
+	if (Root->TryGetArrayField(TEXT("obstacles"), ObstacleValues) &&
+		Root->TryGetArrayField(TEXT("obstacle_radii"), RadiusValues) &&
+		ObstacleValues->Num() == RadiusValues->Num())
+	{
+		Obstacles.Reserve(ObstacleValues->Num());
+		for (int32 Index = 0; Index < ObstacleValues->Num(); ++Index)
+		{
+			const TArray<TSharedPtr<FJsonValue>>& XZ = (*ObstacleValues)[Index]->AsArray();
+			if (XZ.Num() < 2)
+			{
+				continue;
+			}
+			FVolchiyObstacle Obstacle;
+			Obstacle.X = static_cast<float>(XZ[0]->AsNumber());
+			Obstacle.Z = static_cast<float>(XZ[1]->AsNumber());
+			Obstacle.Radius = static_cast<float>((*RadiusValues)[Index]->AsNumber());
+			Obstacles.Add(Obstacle);
+		}
+	}
+	else
+	{
+		UE_LOG(LogTemp, Warning,
+			   TEXT("[Volchiy] obstacles/obstacle_radii отсутствуют — проходимость без препятствий"));
+	}
+
+	UE_LOG(LogTemp, Display,
+		   TEXT("[Volchiy] рельеф собран: %d вершин, %d треугольников, %d препятствий, walk_limit=%.1f из %s"),
+		   VertexCount, Triangles.Num() / 3, Obstacles.Num(), WalkLimitM, *Path);
+
+	// Старт героя (godot starts.player = [x, z]).
+	bHasPlayerStart = false;
+	const TSharedPtr<FJsonObject>* StartsObj = nullptr;
+	if (Root->TryGetObjectField(TEXT("starts"), StartsObj))
+	{
+		const TArray<TSharedPtr<FJsonValue>>* PlayerStart = nullptr;
+		if ((*StartsObj)->TryGetArrayField(TEXT("player"), PlayerStart) && PlayerStart->Num() >= 2)
+		{
+			PlayerStartGodot = FVector2D(
+				static_cast<float>((*PlayerStart)[0]->AsNumber()),
+				static_cast<float>((*PlayerStart)[1]->AsNumber()));
+			bHasPlayerStart = true;
+			UE_LOG(LogTemp, Display, TEXT("[Volchiy] старт героя (godot): %.3f, %.3f"),
+				   PlayerStartGodot.X, PlayerStartGodot.Y);
+		}
+	}
+	if (!bHasPlayerStart)
+	{
+		UE_LOG(LogTemp, Warning, TEXT("[Volchiy] в world.json нет starts.player"));
+	}
 	return true;
 }
