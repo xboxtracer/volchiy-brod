@@ -18,6 +18,7 @@
 #include "Kismet/GameplayStatics.h"
 #include "Kismet/KismetSystemLibrary.h"
 #include "Misc/DateTime.h"
+#include "World/VolchiyFoliage.h"
 #include "World/VolchiyTerrain.h"
 
 namespace
@@ -538,10 +539,29 @@ void AVolchiyGameMode::ApplyQuality()
 		}
 	}
 
+	// Листва профиля «high» (порт godot world_chunk.gd:set_quality — детализация
+	// появляется только на «high», а low/medium её скрывают без пересборки уровня).
+	int32 FoliageActors = 0;
+	int32 FoliageDetailed = 0;
+	if (UWorld* World = GetWorld())
+	{
+		const bool bDetailed = (Preset.Id == TEXT("high"));
+		for (TActorIterator<AVolchiyFoliage> It(World); It; ++It)
+		{
+			It->SetDetailVisible(bDetailed);
+			++FoliageActors;
+			if (bDetailed)
+			{
+				++FoliageDetailed;
+			}
+		}
+	}
+
 	AppliedQuality = FString::Printf(
-		TEXT("id=%s scale=%.2f msaa=%d atlas=%d splits=%d dist=%.0f far=%.0f fog=%.3f fog_actors=%d"),
+		TEXT("id=%s scale=%.2f msaa=%d atlas=%d splits=%d dist=%.0f far=%.0f fog=%.3f fog_actors=%d foliage=%d/%d"),
 		*Preset.Id, Preset.RenderScale, Preset.Msaa, Preset.ShadowAtlas, Preset.ShadowSplits,
-		Preset.ShadowMaxDistance, Preset.CameraFar, Preset.FogDensity, FogUpdated);
+		Preset.ShadowMaxDistance, Preset.CameraFar, Preset.FogDensity, FogUpdated,
+		FoliageDetailed, FoliageActors);
 	UE_LOG(LogTemp, Display, TEXT("[Volchiy quality] %s"), *AppliedQuality);
 }
 

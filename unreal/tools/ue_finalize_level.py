@@ -27,8 +27,10 @@ WORLD_DIR = "/Game/World"
 
 TERRAIN_MATERIAL = "M_TerrainVertexColor"
 GROUND_MATERIAL = "M_FarGround"
+FOLIAGE_MATERIAL = "M_Foliage"
 TERRAIN_LABEL = "VolchiyTerrain"
 FAR_GROUND_LABEL = "FarGround"
+FOLIAGE_LABEL = "VolchiyFoliage"
 
 
 def _log(message):
@@ -127,6 +129,34 @@ def ensure_ground_material(color):
     return material
 
 
+def ensure_foliage_material():
+    """Двусторонний материал листвы (порт foliage.gdshader: base_color->tip_color).
+
+    Шейдер в Godot смешивает base/tip по высоте травинки; здесь для простоты берём
+    усреднённый зелёный цвет — градиент по высоте в один материал-константу не влезает.
+    """
+    material, created = _load_or_create(FOLIAGE_MATERIAL)
+    if created:
+        constant = unreal.MaterialEditingLibrary.create_material_expression(
+            material, unreal.MaterialExpressionConstant3Vector, -400, 0
+        )
+        # Среднее base_color (0.13,0.27,0.17) и tip_color (0.35,0.52,0.23).
+        constant.set_editor_property(
+            "constant", unreal.LinearColor(0.22, 0.38, 0.20, 1.0)
+        )
+        unreal.MaterialEditingLibrary.connect_material_property(
+            constant, "", unreal.MaterialProperty.MP_BASE_COLOR
+        )
+        _connect_roughness(material, 0.96)
+        material.set_editor_property("two_sided", True)
+        unreal.MaterialEditingLibrary.recompile_material(material)
+        unreal.EditorAssetLibrary.save_loaded_asset(material)
+        _log("материал листвы создан и скомпилирован: %s/%s" % (WORLD_DIR, FOLIAGE_MATERIAL))
+    else:
+        _log("материал листвы уже есть: %s/%s" % (WORLD_DIR, FOLIAGE_MATERIAL))
+    return material
+
+
 def _find_actor(label):
     for actor in unreal.EditorLevelLibrary.get_all_level_actors():
         if actor.get_actor_label() == label:
@@ -151,6 +181,12 @@ def run():
     except Exception as exc:  # noqa: BLE001
         ground_material = None
         report["errors"].append("ground material: %s" % exc)
+    try:
+        foliage_material = ensure_foliage_material()
+        report["materials"].append(FOLIAGE_MATERIAL)
+    except Exception as exc:  # noqa: BLE001
+        foliage_material = None
+        report["errors"].append("foliage material: %s" % exc)
 
     terrain = _find_actor(TERRAIN_LABEL)
     if terrain is not None and terrain_material is not None:
@@ -185,6 +221,19 @@ def run():
                 except Exception:  # noqa: BLE001
                     pass
         report["assigned"].append("ridges:%d" % ridges)
+
+    # Материал листвы — на ISM-актёр травы/папоротника.
+    foliage = _find_actor(FOLIAGE_LABEL)
+    if foliage is not None and foliage_material is not None:
+        try:
+            foliage.set_editor_property("foliage_material", foliage_material)
+            foliage.apply_foliage_material()
+            report["assigned"].append("foliage(grass=%d,fern=%d)"
+                                      % (foliage.get_grass_count(), foliage.get_fern_count()))
+        except Exception as exc:  # noqa: BLE001
+            report["errors"].append("foliage assign: %s" % exc)
+    elif foliage is None:
+        report["errors"].append("нет актёра %s" % FOLIAGE_LABEL)
 
     # Защита: без открытой карты save_map затрёт Main пустым миром
     # (в headless-режиме карта не загружается автоматически). Не сохраняем,

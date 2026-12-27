@@ -13,6 +13,7 @@
 CLI:
   python unreal/tools/world_gen.py --out <path.json> [--quality high|default] [--seed 1337]
   python unreal/tools/world_gen.py --out w.json --probe 4.5 -11.25 [--probe-radius 0.35]
+  python unreal/tools/world_gen.py --out world.json --foliage-out foliage.json  # детализация high отдельно
 """
 
 import argparse
@@ -155,6 +156,11 @@ HIGH_DETAIL_LIBRARY = (
         "res://assets/high/rock_variant2.glb",
     )),
 )
+
+# Виды профиля «high» (порядок как в build(): высокодетальные ели/валуны, затем трава/папоротник).
+# Их расположение зависит только от seed, поэтому выносятся в отдельный foliage.json,
+# чтобы основной world.json (профиль default: 96x96) не разрастался вдвое.
+FOLIAGE_KINDS = ("tree", "detail", "grass", "fern")
 
 
 # ---------------------------------------------------------------------------
@@ -721,6 +727,26 @@ def build_world(seed, quality):
     return World(seed, quality)
 
 
+def foliage_payload(seed):
+    """Детализация профиля «high»: только высокодетальные ели/валуны и трава/папоротник.
+
+    Основной `world.json` остаётся профилем «default» (рельеф 96x96, базовый лес).
+    Эти объекты зависят только от seed и констант, поэтому выносятся отдельным файлом,
+    который UE-уровень добавляет поверх базы (и показывает лишь на качестве «high»).
+    """
+    detailed = World(seed, "high")
+    props = [p for p in detailed.props if p.get("kind") in FOLIAGE_KINDS]
+    return {
+        "generator": GENERATOR_ID,
+        "godot_source": GODOT_SOURCE,
+        "seed": int(seed),
+        "quality": "high",
+        "note": ("детализация профиля high: высокодетальные ели/валуны (tree/detail) "
+                 "и трава/папоротник (grass/fern)"),
+        "props": props,
+    }
+
+
 def summarize(world, out_path, size_bytes):
     counts = world.counts()
     order = ["fir", "rock", "campfire", "ridge", "tree", "detail", "grass", "fern"]
@@ -765,6 +791,8 @@ def main(argv=None):
                         help="профиль: high добавляет детализацию сцены, как в Godot")
     parser.add_argument("--seed", type=int, default=1337, help="seed мира (по умолчанию 1337)")
     parser.add_argument("--pretty", action="store_true", help="JSON с отступами")
+    parser.add_argument("--foliage-out", default=None,
+                        help="записать детализацию профиля high (tree/detail/grass/fern) в этот файл")
     parser.add_argument("--probe", nargs=2, type=float, metavar=("X", "Z"),
                         help="напечатать высоту/resolve_position/is_free для точки")
     parser.add_argument("--probe-radius", type=float, default=0.35,
@@ -784,17 +812,32 @@ def main(argv=None):
 
     payload = world.to_dict()
     out_path = os.path.abspath(args.out)
-    parent = os.path.dirname(out_path)
+    _write_json(out_path, payload, args.pretty)
+    summarize(world, out_path, os.path.getsize(out_path))
+
+    if args.foliage_out:
+        foliage_path = os.path.abspath(args.foliage_out)
+        _write_json(foliage_path, foliage_payload(args.seed), args.pretty)
+        counts = {}
+        for prop in foliage_payload(args.seed)["props"]:
+            counts[prop["kind"]] = counts.get(prop["kind"], 0) + 1
+        rendered = ", ".join("%s=%d" % (k, counts[k]) for k in FOLIAGE_KINDS if k in counts)
+        print("foliage.json: %s (%d байт) — %s"
+              % (foliage_path, os.path.getsize(foliage_path), rendered or "пусто"))
+
+    return 0
+
+
+def _write_json(path, payload, pretty):
+    parent = os.path.dirname(path)
     if parent and not os.path.isdir(parent):
         os.makedirs(parent, exist_ok=True)
-    with open(out_path, "w", encoding="utf-8", newline="\n") as handle:
-        if args.pretty:
+    with open(path, "w", encoding="utf-8", newline="\n") as handle:
+        if pretty:
             json.dump(payload, handle, ensure_ascii=False, indent=2)
         else:
             json.dump(payload, handle, ensure_ascii=False, separators=(",", ":"))
         handle.write("\n")
-    summarize(world, out_path, os.path.getsize(out_path))
-    return 0
 
 
 if __name__ == "__main__":

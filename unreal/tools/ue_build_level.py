@@ -11,6 +11,7 @@
 
 Параметры через переменные среды:
   VB_WORLD_JSON  путь к world.json (по умолчанию <repo>/unreal/Data/world.json)
+  VB_FOLIAGE_JSON путь к foliage.json (по умолчанию <repo>/unreal/Data/foliage.json)
   VB_MAP_PATH    путь карты (по умолчанию /Game/Maps/Main)
   VB_REPORT      путь отчёта JSON (по умолчанию %TEMP%/ue_build_level.json)
 """
@@ -25,6 +26,9 @@ REPO_UNREAL_DIR = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 WORLD_JSON = os.environ.get(
     "VB_WORLD_JSON", os.path.join(REPO_UNREAL_DIR, "Data", "world.json")
 )
+FOLIAGE_JSON = os.environ.get(
+    "VB_FOLIAGE_JSON", os.path.join(REPO_UNREAL_DIR, "Data", "foliage.json")
+)
 MAP_PATH = os.environ.get("VB_MAP_PATH", "/Game/Maps/Main")
 REPORT_PATH = os.environ.get(
     "VB_REPORT", os.path.join(os.environ.get("TEMP", "."), "ue_build_level.json")
@@ -36,7 +40,8 @@ TERRAIN_MATERIAL_NAME = "M_TerrainVertexColor"
 # Godot-мир задан в метрах; UE работает в сантиметрах.
 UE_UNITS_PER_METER = 100.0
 
-report = {"map": MAP_PATH, "world_json": WORLD_JSON, "steps": [], "counts": {}, "errors": []}
+report = {"map": MAP_PATH, "world_json": WORLD_JSON, "foliage_json": FOLIAGE_JSON,
+          "steps": [], "counts": {}, "errors": []}
 
 
 def log(message):
@@ -48,6 +53,14 @@ def log(message):
 
 def load_world():
     with open(WORLD_JSON, "r", encoding="utf-8") as handle:
+        return json.load(handle)
+
+
+def load_foliage():
+    """Детализация профиля «high» (tree/detail/grass/fern). Нет файла — пусто."""
+    if not os.path.isfile(FOLIAGE_JSON):
+        return {"props": []}
+    with open(FOLIAGE_JSON, "r", encoding="utf-8") as handle:
         return json.load(handle)
 
 
@@ -111,6 +124,17 @@ def resolve_prop_meshes(kind, source):
         if cone is not None:
             return [cone]
     return []
+
+
+def first_mesh_for_kind(props, kind):
+    """Первый меш, найденный по источнику пропа данного вида (для ISM-листвы)."""
+    for prop in props:
+        if prop.get("kind") != kind:
+            continue
+        meshes = resolve_prop_meshes(kind, prop.get("source") or "")
+        if meshes:
+            return meshes[0]
+    return None
 
 
 def godot_light_rotation(rot_deg):
@@ -225,13 +249,22 @@ def build():
         log("туман: не удалось задать плотность (%s)" % exc)
     log("свет: DirectionalLight + SkyLight + SkyAtmosphere + HeightFog")
 
-    # Растительность, валуны, костёр.
+    # Растительность, валуны, костёр. Плюс детализация профиля «high» из foliage.json
+    # (высокодетальные ели/валуны — tree/detail; трава и папоротник идут в отдельный
+    # ISM-актёр ниже, а не отдельными статик-меш-актёрами).
+    base_props = world.get("props", [])
+    foliage_props = load_foliage().get("props", [])
+    log("world.json: seed=%s quality=%s props=%d; foliage: props=%d"
+        % (world.get("seed"), world.get("quality"), len(base_props), len(foliage_props)))
+
     mesh_cache = {}
     unknown_sources = set()
     spawn_errors = []
     spawned = 0
-    for prop in world.get("props", []):
+    for prop in list(base_props) + list(foliage_props):
         kind = prop.get("kind", "")
+        if kind in ("grass", "fern"):
+            continue  # листва — в AVolchiyFoliage (Instanced Static Mesh)
         source = prop.get("source") or ""
         cache_key = (kind, source)
         if cache_key not in mesh_cache:
@@ -281,6 +314,23 @@ def build():
     if spawn_errors:
         report["errors"].append("ошибки спавна: %s" % spawn_errors[:8])
     log("объектов размещено: %d" % spawned)
+
+    # Листва профиля «high» — трава и папоротник одним Instanced Static Mesh актёром
+    # (в Godot это два MultiMeshInstance3D, 620 и 140 инстансов).
+    foliage = actor_subsystem.spawn_actor_from_class(
+        unreal.VolchiyFoliage, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+    )
+    foliage.set_actor_label("VolchiyFoliage")
+    foliage.set_editor_property("world_json_path", FOLIAGE_JSON)
+    for kind, prop_name in (("grass", "grass_mesh"), ("fern", "fern_mesh")):
+        mesh = first_mesh_for_kind(foliage_props, kind)
+        if mesh is not None:
+            foliage.set_editor_property(prop_name, mesh)
+    foliage_ok = foliage.rebuild_from_world_json()
+    report["counts"]["foliage_grass"] = foliage.get_grass_count()
+    report["counts"]["foliage_fern"] = foliage.get_fern_count()
+    log("листва: %s — трава %d, папоротник %d"
+        % (foliage_ok, report["counts"]["foliage_grass"], report["counts"]["foliage_fern"]))
 
     # Стартовая точка героя (godot starts.player -> PlayerStart).
     starts = world.get("starts") or {}
