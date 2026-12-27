@@ -1,0 +1,105 @@
+{
+  "_comment": "Экспорт godot/scripts/balance.gd; источник истины — GDScript-константы. Файл пересобирается unreal/tools/export_balance.py, вручную не правится.",
+  "source": "godot/scripts/balance.gd",
+  "generated_by": "unreal/tools/export_balance.py",
+  "formula": {
+    "damage": "attack <= 0 ? 0 : max(MIN_DAMAGE, round(attack * 100 / (100 + max(defense, 0))))",
+    "hits_to_kill": "hit_points <= 0 ? 0 : ceil(hit_points / damage)"
+  },
+  "stats": {
+    "warrior": {
+      "max_hp": 100,
+      "attack": 20,
+      "defense": 0
+    },
+    "wolf": {
+      "max_hp": 60,
+      "attack": 18,
+      "defense": 0
+    },
+    "min_damage": 1
+  },
+  "damage": {
+    "warrior_to_wolf": 20,
+    "wolf_to_warrior": 18
+  },
+  "derived": {
+    "hits_to_kill_wolf": 3,
+    "hits_to_die_hero": 6,
+    "target_hits_to_kill_wolf": [
+      2,
+      4
+    ],
+    "target_hits_to_die_hero": [
+      5,
+      8
+    ]
+  },
+  "warrior_attack": {
+    "windup_s": 0.12,
+    "swing_s": 0.16,
+    "recover_s": 0.1,
+    "return_s": 0.24,
+    "total_s": 0.62,
+    "active_s": 0.28,
+    "cooldown_s": 0.68,
+    "range_m": 2.7,
+    "half_arc_deg": 62.0,
+    "aim_assist_range_m": 1.3,
+    "aim_assist_angle_deg": 55.0,
+    "vertical_tolerance_m": 1.6,
+    "move_factor": 0.35
+  },
+  "movement": {
+    "warrior_walk_speed": 4.2,
+    "warrior_sprint_speed": 6.6,
+    "wolf_speed": 4.8
+  },
+  "wolf_ai": {
+    "aggro_range_m": 20.0,
+    "attack_range_m": 2.25,
+    "attack_reach_m": 2.6,
+    "windup_s": 0.45,
+    "recover_s": 0.55,
+    "cooldown_s": 1.15,
+    "vertical_tolerance_m": 1.6,
+    "stop_distance_m": 1.9
+  },
+  "constants_raw": {
+    "ATTACK_ACTIVE_TIME": 0.28,
+    "ATTACK_AIM_ASSIST_ANGLE_DEG": 55.0,
+    "ATTACK_AIM_ASSIST_RANGE": 1.3,
+    "ATTACK_COOLDOWN": 0.68,
+    "ATTACK_HALF_ARC_DEG": 62.0,
+    "ATTACK_MOVE_FACTOR": 0.35,
+    "ATTACK_RANGE": 2.7,
+    "ATTACK_RECOVER_TIME": 0.1,
+    "ATTACK_RETURN_TIME": 0.24,
+    "ATTACK_SWING_TIME": 0.16,
+    "ATTACK_TOTAL_TIME": 0.62,
+    "ATTACK_VERTICAL_TOLERANCE": 1.6,
+    "ATTACK_WINDUP": 0.12,
+    "MIN_DAMAGE": 1,
+    "TARGET_HITS_TO_DIE_MAX": 8,
+    "TARGET_HITS_TO_DIE_MIN": 5,
+    "TARGET_HITS_TO_KILL_MAX": 4,
+    "TARGET_HITS_TO_KILL_MIN": 2,
+    "WARRIOR_ATTACK": 20,
+    "WARRIOR_DEFENSE": 0,
+    "WARRIOR_MAX_HP": 100,
+    "WARRIOR_SPRINT_SPEED": 6.6,
+    "WARRIOR_WALK_SPEED": 4.2,
+    "WOLF_AGGRO_RANGE": 20.0,
+    "WOLF_ATTACK": 18,
+    "WOLF_ATTACK_COOLDOWN": 1.15,
+    "WOLF_ATTACK_RANGE": 2.25,
+    "WOLF_ATTACK_REACH": 2.6,
+    "WOLF_ATTACK_RECOVER_TIME": 0.55,
+    "WOLF_ATTACK_VERTICAL_TOLERANCE": 1.6,
+    "WOLF_DEFENSE": 0,
+    "WOLF_MAX_HP": 60,
+    "WOLF_SPEED": 4.8,
+    "WOLF_STOP_DISTANCE": 1.9,
+    "WOLF_WINDUP": 0.45
+  }
+}
