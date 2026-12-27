@@ -17,8 +17,12 @@
 - `tools/godot_rng.py`, `tools/world_gen.py` — перенос RNG и генератора мира Godot → `Data/world.json`.
 - `tools/ue_build_level.py` — сборка `/Game/Maps/Main`: рельеф, лес/валуны/лагерь/хребты, свет,
   дальняя земля, `PlayerStart` (godot `starts.player`).
-- `tools/ue_finalize_level.py` — назначение материалов рельефа и дальней земли.
-- `tools/ue_capture.py` — скриншоты редакторского вьюпорта (без RHI не работает).
+- `tools/ue_finalize_level.py` — материалы рельефа/дальней земли/листвы и Nanite; запускать в
+  **полноценном редакторе** (headless `-run=PythonScript` не открывает карту и ничего не назначает).
+- `tools/ue_capture.py` — скриншоты редакторского вьюпорта (без RHI не работает), он же
+  вызывает `ue_finalize_level.run()` — штатный способ «достроить» уровень после `ue_build_level.py`.
+- `tools/ue_tune_look.py` — подбор тона: за один сеанс редактора снимает несколько вариантов
+  свет/экспозиция/цветокоррекции (сравнением кадров с Godot-эталоном выбираются константы уровня).
 - `tools/ue_capture_play.py` — скриншоты **игрового вида** из PIE (ракурсы вокруг героя + duel-фаза
   с волком для проверки ориентации мешей).
 - `tools/ue_test_hero.py` — паритетный тест героя в PIE (движение, спринт, граница, удар, урон).
@@ -90,12 +94,14 @@ python unreal\tools\world_gen.py
 & "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $proj -allowcommandletrendering `
     -run=PythonScript "-script=$((Resolve-Path 'unreal\tools\ue_build_level.py').Path)" `
     -unattended -nopause -nosplash -nullrhi -stdout
-& "$ue\Engine\Binaries\Win64\UnrealEditor-Cmd.exe" $proj -allowcommandletrendering `
-    -run=PythonScript "-script=$((Resolve-Path 'unreal\tools\ue_finalize_level.py').Path)" `
-    -unattended -nopause -nosplash -nullrhi -stdout
 ```
 
-Съёмка игрового вида и паритетный тест героя идут в **полноценном редакторе** (нужен RHI):
+Материалы и Nanite достраивает `ue_finalize_level.py`, но **только в полноценном редакторе**: в
+headless-режиме карта не открывается, и назначение материалов/Nanite молча пропускается (создаются
+лишь сами ассеты материалов). Поэтому после `ue_build_level.py` уровень «финализируют», запуская
+`ue_capture.py` (или любой тест из редактора) — он вызывает `ue_finalize_level.run()` и сохраняет карту.
+
+Съёмка игрового вида и паритетные тесты идут в **полноценном редакторе** (нужен RHI):
 скрипт запускается через `Content/Python/init_unreal.py` по переменной `VB_CAPTURE_SCRIPT`.
 
 ```powershell
@@ -132,13 +138,16 @@ $proj = (Resolve-Path 'unreal\VolchiyBrodUe\VolchiyBrodUe.uproject').Path
 - **Свет, небо, туман, постэффекты** — `ue_build_level.py:_build_environment` переносит блок
   `environment` из `world.json`: солнце-атмосфера (`set_atmosphere_sun_light`), realtime-`SkyLight`
   с яркостью `ambient_light_energy`, `SkyAtmosphere`, `ExponentialHeightFog` с цветом рассеяния и
-  unbound-`PostProcessVolume` (Lumen GI + отражения, свечение off, экспозиция bias 0 / EV100
-  через `VB_EXPOSURE_MIN/MAX/BIAS`).
+  unbound-`PostProcessVolume` (Lumen GI + отражения, свечение off). Экспозиция **зафиксирована**
+  (EV100 1,0, `min == max`), плюс лёгкая цветокоррекция против обесцвечивания плёночным тонмаппером
+  UE: насыщенность 1,15 и усиление 0,93/1,04/1,05 — так тон совпал с линейным тонмаппером Godot
+  (подбор — `ue_tune_look.py`). Всё переопределяется переменными `VB_EXPOSURE_MIN/MAX/BIAS`,
+  `VB_COLOR_SATURATION/CONTRAST/GAIN`.
 - **Масштабируемость** — вместо «Низкая/Средняя/Высокая» группы UE `sg.*` (уровень 0/1/3 в
   `FVolchiyQualityPreset.ScalabilityLevel`), плюс прежние cvars (масштаб, MSAA, тени, дальность).
 - **Nanite** — включён у статики леса/валунов (`ue_finalize_level.py:ensure_nanite`; Interchange
   уже собирает Nanite-данные при импорте). Скелетные меши и листва-ISM не трогаются.
-- Проверка подачи — `ue_test_render.py` (36/36 ок).
+- Проверка подачи — `ue_test_render.py` (39/39 ок, включая проверки фиксированной экспозиции).
 
 ## Замер и упаковка (этап 6)
 
@@ -224,15 +233,19 @@ Godot), поэтому на PNG видно живую сцену.
 - **Этап 5 (рендер и подача)** пройден: листва «high» (`AVolchiyFoliage`, трава 620 / папоротник
   140), материал `M_Foliage`, свет/небо/атмосфера/туман/постэффекты из `world.json` (Lumen GI и
   отражения, свечение off), Nanite у статики леса/валунов, масштабируемость через `sg.*`
-  (`ScalabilityLevel` 0/1/3); уровень — 89 актёров; тест `ue_test_render.py` — 36/36 ок,
+  (`ScalabilityLevel` 0/1/3); уровень — 89 актёров; тест `ue_test_render.py` — 39/39 ок,
   регрессия 25/25, 19/19, 62/62.
 - **Этап 6 (замеры и упаковка)** пройден: автономный замер `AVolchiyBenchmarkRunner` (`-vbbench`,
   метрики как в Godot, суперсэмплинг при урезанном окне), упаковка `RunUAT BuildCookRun` Shipping
-  `-pak` (631,3 МБ, cook 78,1 с), прогоны medium/high × 1080p/1440p с VRAM через `nvidia-smi`
+  `-pak` (631,3 МБ, cook 66,0 с), прогоны medium/high × 1080p/1440p с VRAM через `nvidia-smi`
   (`run_benchmark.ps1`, `-Repeat N` — медиана); тест `ue_test_benchmark.py` — 55/55 ок, регрессия
-  25/25, 19/19, 62/62, 36/36.
+  25/25, 19/19, 62/62, 39/39.
 - **Этап 7 (отчёт и решение)** пройден: `docs/experiments/ue-migration.md` §7 — кадры рядом с
   эталоном (`unreal/tools/compare_shots.py` собирает листы «Godot | UE»), честный разрыв по числам и
-  виду, вердикт. Открытые пункты: тон (зафиксировать экспозицию вместо авто по гистограмме) и
-  проверка на встроенной графике (HD 620).
-Godot-срез (`godot/`) остаётся замороженным эталоном для сравнения.
+  виду, вердикт.
+- **Тон (правка после этапа 7)**: в `ue_build_level.py` экспозиция зафиксирована (EV100 1,0,
+  `min == max`) и добавлена цветокоррекция (насыщенность 1,15, усиление 0,93/1,04/1,05); уровень
+  пересобран, `ue_test_render.py` — 39/39. Кадр-сравнение (`trail_player`): земля 0,439/0,447/0,337
+  против Godot 0,442/0,448/0,326 («теплота» R−G −0,008 против −0,006). Открытым остаётся прогон на
+  встроенной графике (HD 620).
+- Godot-срез (`godot/`) остаётся замороженным эталоном для сравнения.

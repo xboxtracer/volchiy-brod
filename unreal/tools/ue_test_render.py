@@ -36,6 +36,8 @@ HANDLE = {"value": None}
 
 
 def check(name, ok, detail=""):
+    if isinstance(detail, (tuple, list)):
+        detail = ", ".join(str(x) for x in detail)
     CHECKS.append({"name": name, "ok": bool(ok), "detail": str(detail)})
     unreal.log("[ue_test_render] %s: %s%s" % (name, "OK" if ok else "FAIL",
                                               "" if not detail else " (%s)" % detail))
@@ -129,6 +131,19 @@ def enter_startup(_):
         check("постэффекты: свечение выключено (как в Godot)",
               abs(float(pp.get_editor_property("bloom_intensity"))) < 1e-4,
               pp.get_editor_property("bloom_intensity"))
+        # Тон: экспозиция зафиксирована (min == max), а не авто по гистограмме — иначе
+        # кадр выбеливается относительно линейного тонмаппера Godot.
+        exp_min = float(pp.get_editor_property("auto_exposure_min_brightness"))
+        exp_max = float(pp.get_editor_property("auto_exposure_max_brightness"))
+        check("постэффекты: экспозиция зафиксирована (min == max)",
+              abs(exp_min - exp_max) < 1e-3, (exp_min, exp_max))
+        check("постэффекты: экспозиция задана override-флагами",
+              bool(pp.get_editor_property("override_auto_exposure_min_brightness"))
+              and bool(pp.get_editor_property("override_auto_exposure_max_brightness")))
+        sat = pp.get_editor_property("color_saturation")
+        check("постэффекты: насыщенность восстановлена (>= 1.0)",
+              bool(pp.get_editor_property("override_color_saturation"))
+              and float(sat.x) >= 1.0, float(sat.x))
     if fogs:
         density = float(fogs[0].component.get_editor_property("fog_density"))
         check("туман: плотность из пресета (0.009..0.013)",

@@ -41,13 +41,25 @@ TERRAIN_MATERIAL_NAME = "M_TerrainVertexColor"
 UE_UNITS_PER_METER = 100.0
 
 # Свет/экспозиция (этап 5). Godot задаёт свет «энергией» (1.25 у солнца) и линейным
-# тонмаппером с exposure 1.0; в UE свет в люксах и есть авто-экспозиция. Интенсивность
-# солнца и диапазон экспозиции подбираются так, чтобы «серый день» совпадал с эталоном;
-# значения переопределяются переменными среды для экспериментов без правки файла.
+# тонмаппером с exposure 1.0; в UE свет в люксах и есть авто-экспозиция. Значения
+# подобраны сравнением кадров с эталоном (unreal/tools/ue_tune_look.py) и отчётом
+# ue_build_level; переопределяются переменными среды для экспериментов без правки файла.
+#
+# Экспозиция ЗАФИКСИРОВАНА (min == max): у UE по умолчанию авто-экспозиция по
+# гистограмме, и на «нефизическом» солнце (3 лк) она уходила в светлый край диапазона
+# и выбеливала кадр. Фиксированный EV 1.0 совпал с эталонной яркостью.
+# Цветокоррекция компенсирует плёночный тонмаппер UE (ACES): он обесцвечивает и
+# уводит кадр в тепло относительно линейного тонмаппера Godot, поэтому насыщенность
+# слегка поднята, а усиление смещено в холод.
 SUN_INTENSITY_LUX = float(os.environ.get("VB_SUN_INTENSITY", "3.0"))
-EXPOSURE_MIN_EV = float(os.environ.get("VB_EXPOSURE_MIN", "-10.0"))
-EXPOSURE_MAX_EV = float(os.environ.get("VB_EXPOSURE_MAX", "20.0"))
+EXPOSURE_MIN_EV = float(os.environ.get("VB_EXPOSURE_MIN", "1.0"))
+EXPOSURE_MAX_EV = float(os.environ.get("VB_EXPOSURE_MAX", "1.0"))
 EXPOSURE_BIAS_EV = float(os.environ.get("VB_EXPOSURE_BIAS", "0.0"))
+COLOR_SATURATION = float(os.environ.get("VB_COLOR_SATURATION", "1.15"))
+COLOR_CONTRAST = float(os.environ.get("VB_COLOR_CONTRAST", "1.0"))
+COLOR_GAIN = [
+    float(x) for x in os.environ.get("VB_COLOR_GAIN", "0.93,1.04,1.05").split(",")
+]
 
 report = {"map": MAP_PATH, "world_json": WORLD_JSON, "foliage_json": FOLIAGE_JSON,
           "steps": [], "counts": {}, "errors": []}
@@ -247,8 +259,9 @@ def _build_environment(actor_subsystem, env):
         report["errors"].append("fog: %s" % exc)
 
     # Постеффекты: Lumen GI и отражения выставлены явно на уровне (в дополнение к
-    # DefaultEngine.ini), свечение выключено (Godot glow не включает), экспозиция —
-    # bias 0 и диапазон EV100. При широком диапазоне (-10..20) это прежняя авто-экспозиция.
+    # DefaultEngine.ini), свечение выключено (Godot glow не включает), экспозиция
+    # зафиксирована (min == max, авто по гистограмме выбеливала кадр), плюс лёгкая
+    # цветокоррекция против обесцвечивания плёночным тонмаппером UE.
     pp = actor_subsystem.spawn_actor_from_class(
         unreal.PostProcessVolume, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
     )
@@ -270,6 +283,23 @@ def _build_environment(actor_subsystem, env):
         ("override_auto_exposure_bias", True),
         ("auto_exposure_bias", EXPOSURE_BIAS_EV),
     )
+    if COLOR_SATURATION != 1.0:
+        entries += (
+            ("override_color_saturation", True),
+            ("color_saturation", unreal.Vector4(
+                COLOR_SATURATION, COLOR_SATURATION, COLOR_SATURATION, 1.0)),
+        )
+    if COLOR_CONTRAST != 1.0:
+        entries += (
+            ("override_color_contrast", True),
+            ("color_contrast", unreal.Vector4(
+                COLOR_CONTRAST, COLOR_CONTRAST, COLOR_CONTRAST, 1.0)),
+        )
+    if COLOR_GAIN != [1.0, 1.0, 1.0]:
+        entries += (
+            ("override_color_gain", True),
+            ("color_gain", unreal.Vector4(COLOR_GAIN[0], COLOR_GAIN[1], COLOR_GAIN[2], 1.0)),
+        )
     for prop, value in entries:
         try:
             settings.set_editor_property(prop, value)
@@ -278,13 +308,17 @@ def _build_environment(actor_subsystem, env):
             report["errors"].append("pp.%s: %s" % (prop, exc))
     pp.set_editor_property("settings", settings)
     log("постеффекты: unbound PostProcessVolume, Lumen GI+отражения, glow off, "
-        "экспозиция EV100[%.0f..%.0f] bias=%.1f (применено %d/%d)" % (
-            EXPOSURE_MIN_EV, EXPOSURE_MAX_EV, EXPOSURE_BIAS_EV, applied, len(entries)))
+        "экспозиция EV100[%.0f..%.0f] bias=%.1f sat=%.2f contrast=%.2f gain=%s (применено %d/%d)" % (
+            EXPOSURE_MIN_EV, EXPOSURE_MAX_EV, EXPOSURE_BIAS_EV, COLOR_SATURATION,
+            COLOR_CONTRAST, COLOR_GAIN, applied, len(entries)))
     report["environment"] = {
         "sun_intensity": SUN_INTENSITY_LUX,
         "exposure_min_ev": EXPOSURE_MIN_EV,
         "exposure_max_ev": EXPOSURE_MAX_EV,
         "exposure_bias_ev": EXPOSURE_BIAS_EV,
+        "color_saturation": COLOR_SATURATION,
+        "color_contrast": COLOR_CONTRAST,
+        "color_gain": COLOR_GAIN,
         "ambient": ambient,
         "fog_density": float(fog_cfg.get("density", 0.011)),
     }
