@@ -20,7 +20,8 @@ public class VolchiyBrodUe : ModuleRules
 			"NavigationSystem",
 			"GameplayTasks",
 			"Json",
-			"JsonUtilities"
+			"JsonUtilities",
+			"ProceduralMeshComponent"
 		});
 
 		PrivateDependencyModuleNames.AddRange(new string[] { });
