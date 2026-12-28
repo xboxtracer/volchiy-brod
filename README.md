@@ -59,6 +59,10 @@ F3 показывает режим (WEBGL2, WEBGL или CPU). Чтобы вру
 
 В ветке `godot-migration` начат отдельный вертикальный срез в папке `godot/`: Godot 4.8, Compatibility, воин от третьего лица, один волк, один удар, чанк 64×64 м, сохранение v1, звук и экспорт Windows `.exe`. Добавлены профили качества «Низкая / Средняя / Высокая» (Esc → «Качество» или `--quality=...`). Запуск и команды — в [godot/README.md](godot/README.md), итоги, FPS и ограничения — в [docs/godot-vertical-slice.md](docs/godot-vertical-slice.md), модели и исходники Blender — в [docs/godot-art.md](docs/godot-art.md), подготовка к 3080-стенду — в [docs/remote-3080.md](docs/remote-3080.md). Это проба переноса, а не полная замена игры: браузерная сборка в корне остаётся рабочей и не изменялась.
 
+## Проба Unreal Engine 5.9
+
+В ветке `ue-migration` поднят второй, независимый порт вертикального среза на Unreal Engine 5.9 (папка `unreal/`): тот же участок 64×64 м из процедурного RNG Godot, воин, волк, бой, мета-системы (сохранения v1, HUD/пауза, звук), подача сцены (Lumen, Nanite, VSM, атмосферное небо), автономный замер и упакованная Windows-сборка. Ощущения — как у Godot-среза; идёт этап «физика» (герой и волк на `CharacterMovementComponent`, реальные коллизии препятствий и границы участка). Инструкция по сборке/запуску, состав инструментов и статус этапов — в [unreal/README.md](unreal/README.md); журнал переноса и честные замеры против Godot — в [docs/experiments/ue-migration.md](docs/experiments/ue-migration.md), план — в [docs/ue-migration-plan.md](docs/ue-migration-plan.md). Это проба переноса, а не полная замена: браузерная сборка в корне и Godot-срез остаются рабочими и не изменялись.
+
 ## Лицензия
 
 Код игры распространяется по лицензии MIT — см. [LICENSE](LICENSE). У сторонних библиотек свои лицензии: Three.js и BufferGeometryUtils — MIT, Spectral — SIL Open Font License; их тексты находятся в каталоге `vendor`.

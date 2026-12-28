@@ -7,7 +7,8 @@
 
 Тест пишет `ue_test_hero.json` со списком проверок (name/ok/detail) и кодом
 выхода 0/1; проверки сравнивают поведение UE-героя с числами godot balance.json
-(скорости 4.2/6.6 м, walk_limit 29.2 м, урон 30 из 100).
+(скорости 4.2/6.6 м, walk_limit 29.2 м, урон 30 из 100) и проверяют физику этапа 8:
+крейсерские скорости, упор в капсулу волка, стенку границы участка.
 """
 
 import json
@@ -54,7 +55,9 @@ def terrain():
 
 
 def godot_xz(actor):
-    loc = actor.get_actor_location()
+    # Начало координат актёра-персонажа — центр капсулы; для паритетных проверок
+    # нужны «ступни» (низ капсулы), как в godot-эталоне.
+    loc = actor.get_feet_location()
     return (loc.y * 0.01, -loc.x * 0.01, loc.z * 0.01)
 
 
@@ -147,6 +150,10 @@ def verify_walk(_):
     check("шаг: меш смотрит вперёд (носок впереди)",
           fdot > 0.0 and abs(fdot) > abs(rdot),
           "fwd=%.1f right=%.1f см" % (fdot, rdot))
+    # Этап «физика»: разгон/торможение ведёт CharacterMovement, но крейсерская
+    # скорость обязана совпасть с godot balance.json (4.2 м/с).
+    speed = hero_.get_current_speed()
+    check("шаг: крейсерская скорость 4.2 м/с", abs(speed - WALK_SPEED) < 0.4, "%.2f м/с" % speed)
     CTX["walk_dist"] = moved
     CTX["hero"].debug_set_move(0.0, 0.0)
 
@@ -168,17 +175,55 @@ def verify_sprint(_):
     check("спринт: дальше шага", moved > CTX.get("walk_dist", 0.0) * 1.15,
           "%.2f > %.2f" % (moved, CTX.get("walk_dist", 0.0)))
     check("спринт: клип Run", clip_of(hero_) == "Run", clip_of(hero_))
+    speed = hero_.get_current_speed()
+    check("спринт: скорость 6.6 м/с", abs(speed - SPRINT_SPEED) < 0.5, "%.2f м/с" % speed)
     hero_.debug_set_sprint(False)
+    hero_.debug_set_move(0.0, 0.0)
+
+
+def enter_block(_):
+    # Этап «физика»: ставим стоящего волка (тик выключен) прямо по ходу героя —
+    # капсулы должны столкнуться, а не пройти друг сквозь друга.
+    hero_ = CTX["hero"]
+    world = _pie_world()
+    wolves = unreal.GameplayStatics.get_all_actors_of_class(world, unreal.VolchiyWolf)
+    if not wolves:
+        CTX["wolf"] = None
+        return 0
+    CTX["wolf"] = wolves[0]
+    hero_.set_camera_yaw(0.0)
+    gx, gz, _ = godot_xz(hero_)
+    # yaw=0 -> godot forward (0, -1): волк в 1.2 м впереди по ходу движения.
+    CTX["wolf"].reset_state(gx, gz - 1.2, 60, True)
+    hero_.debug_set_move(1.0, 0.0)
+    return 150
+
+
+def verify_block(_):
+    hero_ = CTX["hero"]
+    wolf = CTX.get("wolf")
+    check("физика: волк для упора найден", wolf is not None)
+    if wolf is None:
+        hero_.debug_set_move(0.0, 0.0)
+        return
+    hx, hz, _ = godot_xz(hero_)
+    wx, wz, _ = godot_xz(wolf)
+    dist = ((hx - wx) ** 2 + (hz - wz) ** 2) ** 0.5
+    # Капсулы: герой r0.4 + волк r0.45 = 0.85 м — ближе коллизия не пускает.
+    check("физика: герой упирается в волка (0.85 м)", 0.6 <= dist <= 1.3, "%.2f м" % dist)
+    speed = hero_.get_current_speed()
+    check("физика: у препятствия скорость падает", speed < 0.8, "%.2f м/с" % speed)
     hero_.debug_set_move(0.0, 0.0)
 
 
 def enter_limit(_):
     hero_ = CTX["hero"]
-    # yaw=pi -> godot forward (0, +1): идём к границе z=+29.2.
+    # Ставим героя у самой границы и идём в неё: невидимая стенка должна остановить.
+    hero_.place_at(0.0, 26.0)
     hero_.set_camera_yaw(3.14159265)
     hero_.debug_set_sprint(True)
     hero_.debug_set_move(1.0, 0.0)
-    return 420
+    return 300
 
 
 def verify_limit(_):
@@ -186,6 +231,8 @@ def verify_limit(_):
     gx, gz, _ = godot_xz(hero_)
     check("граница участка не пройдена", abs(gx) <= WALK_LIMIT + 0.25 and abs(gz) <= WALK_LIMIT + 0.25,
           "%.2f/%.2f" % (gx, gz))
+    # Спринт в стенку: герой должен упереться чуть ближе границы (радиус капсулы).
+    check("герой упёрся в стенку границы", gz >= WALK_LIMIT - 0.8, "z=%.2f" % gz)
     hero_.debug_set_sprint(False)
     hero_.debug_set_move(0.0, 0.0)
 
@@ -241,6 +288,7 @@ STEPS = [
     ("idle", enter_idle, verify_idle),
     ("walk", enter_walk, verify_walk),
     ("sprint", enter_sprint, verify_sprint),
+    ("block", enter_block, verify_block),
     ("limit", enter_limit, verify_limit),
     ("attack", enter_attack, verify_attack),
     ("rest", enter_rest, verify_rest),

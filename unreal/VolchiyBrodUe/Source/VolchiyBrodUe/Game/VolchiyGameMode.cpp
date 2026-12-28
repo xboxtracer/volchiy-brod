@@ -41,6 +41,21 @@ AVolchiyGameMode::AVolchiyGameMode()
 	bStartPlayersAsSpectators = false;
 }
 
+APawn* AVolchiyGameMode::SpawnDefaultPawnAtTransform_Implementation(
+	AController* NewPlayer, const FTransform& SpawnTransform)
+{
+	// Базовая версия AGameModeBase спавнит через SpawnActor без override режима
+	// столкновений, а герой — ACharacter с коллизией: на точке якоря (origin или
+	// PlayerStart) капсула может перекрыть рельеф, и спавн отменился бы. Позицию
+	// всё равно задаёт BeginPlay (PlaceAt по world.json), поэтому спавним всегда.
+	FActorSpawnParameters Params;
+	Params.Instigator = GetInstigator();
+	Params.ObjectFlags |= RF_Transient;
+	Params.SpawnCollisionHandlingOverride = ESpawnActorCollisionHandlingMethod::AlwaysSpawn;
+	UClass* PawnClass = GetDefaultPawnClassForController(NewPlayer);
+	return GetWorld() ? GetWorld()->SpawnActor<APawn>(PawnClass, SpawnTransform, Params) : nullptr;
+}
+
 FString AVolchiyGameMode::Slot1Path()
 {
 	return VolchiySave::SlotPath(TEXT("slot_1.json"));

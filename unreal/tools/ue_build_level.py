@@ -358,6 +358,23 @@ def build():
     report["counts"]["terrain_vertices"] = terrain.get_editor_property("vertex_count")
     log("рельеф: %s, вершин %s" % (ok, report["counts"]["terrain_vertices"]))
 
+    # Реальные коллайдеры мира (этап «физика»): каждый круг препятствия из
+    # world.json становится невидимой капсулой, граница участка — стенками.
+    # Столкновения ведёт движок (CharacterMovement), а не расчёт в данных.
+    blockers = actor_subsystem.spawn_actor_from_class(
+        unreal.VolchiyBlockers, unreal.Vector(0, 0, 0), unreal.Rotator(0, 0, 0)
+    )
+    if blockers is not None:
+        blockers.set_actor_label("VolchiyBlockers")
+        blockers.set_editor_property("world_json_path", WORLD_JSON)
+        blockers_ok = blockers.rebuild_from_world_json()
+        report["counts"]["physics_blockers"] = blockers.get_blocker_count()
+        report["counts"]["boundary_walls"] = blockers.get_wall_count()
+        log("коллайдеры: %s — капсул %d, стенок %d" % (
+            blockers_ok, blockers.get_blocker_count(), blockers.get_wall_count()))
+    else:
+        report["errors"].append("не создался VolchiyBlockers")
+
     # Дальняя земля (Godot: плоскость size x size на высоте y).
     far = world.get("far_ground") or {}
     if far:

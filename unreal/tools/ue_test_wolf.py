@@ -62,7 +62,7 @@ def wolf():
 
 
 def gxz(actor):
-    loc = actor.get_actor_location()
+    loc = actor.get_feet_location()
     return (loc.y * 0.01, -loc.x * 0.01, loc.z * 0.01)
 
 
@@ -173,8 +173,12 @@ def enter_after_death(_):
 def verify_after_death(_):
     check("мёртвый волк не бьёт героя", hero_hp() == CTX["hp_on_death"],
           "%d -> %d" % (CTX["hp_on_death"], hero_hp()))
-    check("мёртвый волк не двигается", gxz(CTX["wolf"]) == CTX["wolf_pos"],
-          "%.2f/%.2f" % (gxz(CTX["wolf"])[0], gxz(CTX["wolf"])[1]))
+    # Мёртвый волк стоит на месте (X/Z; высота может чуть «осесть» на физике).
+    wx, wz, _ = gxz(CTX["wolf"])
+    px, pz, _ = CTX["wolf_pos"]
+    moved = ((wx - px) ** 2 + (wz - pz) ** 2) ** 0.5
+    check("мёртвый волк не двигается", moved < 0.05,
+          "%.3f м (%.2f/%.2f)" % (moved, wx, wz))
     check("волк не цель для героя", state_field(CTX["wolf"], "dead") == "1")
 
 

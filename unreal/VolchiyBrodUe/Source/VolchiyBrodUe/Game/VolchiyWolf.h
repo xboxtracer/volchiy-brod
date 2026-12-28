@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
 #include "Game/VolchiyBalance.h"
 #include "Game/VolchiyCombat.h"
 
@@ -22,12 +22,12 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FVolchiyWolfHealthEvent, int32, Hp);
 
 /**
  * Один волк: покой → агрессия → преследование → замах → удар → восстановление → смерть.
- * Точный порт godot/scripts/wolf.gd: кинематическое движение (world.height_at +
- * resolve_position + is_free с обходом препятствий), удар засчитывается только если
- * цель в пределах reach в момент удара.
+ * Порт godot/scripts/wolf.gd. Движение — через `UCharacterMovementComponent`
+ * (`ACharacter`, этап 8 «физика»): скольжение вдоль препятствий делает движок,
+ * стоп-дистанция 1,9 м и скорость 4,8 м/с сохранены из balance.json.
  */
 UCLASS()
-class VOLCHIYBRODUE_API AVolchiyWolf : public APawn, public IVolchiyCombatTarget
+class VOLCHIYBRODUE_API AVolchiyWolf : public ACharacter, public IVolchiyCombatTarget
 {
 	GENERATED_BODY()
 
@@ -108,8 +108,13 @@ public:
 	UCapsuleComponent* GetCapsule() const { return Capsule; }
 	USkeletalMeshComponent* GetWolfMesh() const { return WolfMesh; }
 
+	/** Положение ступней (низ капсулы) в мировых координатах UE (см). */
+	UFUNCTION(BlueprintPure, Category = "Volchiy") FVector GetFeetLocation() const;
+
+	/** Горизонтальная скорость, м/с (для проверок). */
+	UFUNCTION(BlueprintPure, Category = "Volchiy") float GetCurrentSpeed() const;
+
 private:
-	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<UCapsuleComponent> Capsule;
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<USkeletalMeshComponent> WolfMesh;
 

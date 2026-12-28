@@ -28,6 +28,10 @@ public:
 	virtual void Tick(float DeltaSeconds) override;
 	virtual void RestartPlayer(AController* NewPlayer) override;
 
+	/** Спавн героя-персонажа: разрешаем перекрытие (позицию задаёт BeginPlay/PlaceAt). */
+	virtual APawn* SpawnDefaultPawnAtTransform_Implementation(
+		AController* NewPlayer, const FTransform& SpawnTransform) override;
+
 	UFUNCTION(BlueprintPure, Category = "Volchiy")
 	AVolchiyWolf* GetWolf() const { return Wolf; }
 

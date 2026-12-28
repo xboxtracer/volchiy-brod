@@ -1,7 +1,7 @@
 #pragma once
 
 #include "CoreMinimal.h"
-#include "GameFramework/Pawn.h"
+#include "GameFramework/Character.h"
 #include "Game/VolchiyBalance.h"
 #include "Game/VolchiyCombat.h"
 
@@ -24,18 +24,19 @@ DECLARE_DYNAMIC_MULTICAST_DELEGATE_OneParam(FVolchiyHealthEvent, int32, Hp);
 /**
  * Воин от третьего лица — порт godot/scripts/player.gd + camera_rig.gd.
  *
- * Отличия от плана (`ACharacter`): в Godot-эталоне у героя нет гравитации,
- * прыжка и переката — он кинематически «прилипает» к рельефу через height_at
- * и выталкивается из препятствий функцией resolve_position. Поэтому в UE это
- * `APawn` с капсулой-коллайдером, скелетным мешем и камерой; движение считается
- * в Tick по тем же формулам, а не CharacterMovementComponent.
+ * Герой — `ACharacter` с `UCharacterMovementComponent`: гравитация, разгон,
+ * склоны/шаги и реальные столкновения (этап 8 «физика»). Прежний кинематический
+ * расчёт (resolve_position + height_at) убран — движок сам скользит вдоль
+ * препятствий и ставит капсулу на рельеф. Скорости и доворот сохранены из
+ * balance.json, чтобы ощущение управления осталось узнаваемым.
  *
  * Координаты: внутри — «godot-пространство» в метрах (X = godot x, Z = godot z,
- * высота = height_at). Наружу актёр ставится отображением X_ue = -godot z,
- * Y_ue = godot x, Z_ue = высота (сантиметры).
+ * высота = низ капсулы/ступни). Наружу актёр ставится отображением X_ue = -godot z,
+ * Y_ue = godot x, Z_ue = высота (сантиметры); начало координат актёра — центр капсулы,
+ * поэтому ступни — это GetFeetLocation().
  */
 UCLASS()
-class VOLCHIYBRODUE_API AVolchiyHero : public APawn, public IVolchiyCombatTarget
+class VOLCHIYBRODUE_API AVolchiyHero : public ACharacter, public IVolchiyCombatTarget
 {
 	GENERATED_BODY()
 
@@ -144,6 +145,22 @@ public:
 	UPROPERTY(EditAnywhere, Category = "Volchiy") float BodyRadius = 0.4f;
 	/** Скорость доворота к направлению движения (godot TURN_RATE). */
 	UPROPERTY(EditAnywhere, Category = "Volchiy") float TurnRate = 11.0f;
+
+	// --- физика движения (этап 8, параметры CharacterMovement) ---
+	/** Разгон ходьбы, см/с² (чем больше — тем «резче» старт). */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float MoveAcceleration = 4000.0f;
+	/** Торможение ходьбы, см/с². */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float MoveBrakeDeceleration = 4000.0f;
+	/** Трение стоя на земле. */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float MoveGroundFriction = 8.0f;
+	/** Максимальная высота шага, см (склоны/уступы). */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float MoveStepHeight = 45.0f;
+	/** Максимально проходимый уклон, градусы. */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float MoveWalkableFloorAngle = 46.0f;
+	/** Полувысота капсулы, см (полная высота — 176). */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float CapsuleHalfHeight = 88.0f;
+	/** Радиус капсулы, см. */
+	UPROPERTY(EditAnywhere, Category = "Volchiy|Move") float CapsuleRadius = 40.0f;
 	/** Длительность отдачи после урона (godot HURT_TIME). */
 	UPROPERTY(EditAnywhere, Category = "Volchiy") float HurtTime = 0.4f;
 	/** Минимальная дистанция до живого волка (godot WOLF_MIN_DISTANCE). */
@@ -151,12 +168,16 @@ public:
 	/** Доворот меша вокруг Z: у меша пайплайна «перёд» — +godot z (см. журнал). */
 	UPROPERTY(EditAnywhere, Category = "Volchiy") float MeshYawOffsetDeg = -90.0f;
 
-	UCapsuleComponent* GetCapsule() const { return Capsule; }
 	USkeletalMeshComponent* GetHeroMesh() const { return HeroMesh; }
 	UCameraComponent* GetFollowCamera() const { return FollowCamera; }
 
+	/** Положение ступней (низ капсулы) в мировых координатах UE (см). */
+	UFUNCTION(BlueprintPure, Category = "Volchiy") FVector GetFeetLocation() const;
+
+	/** Скорость ходьбы/спринта задаётся CharacterMovement по balance.json. */
+	UFUNCTION(BlueprintPure, Category = "Volchiy") float GetCurrentSpeed() const;
+
 private:
-	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<USceneComponent> Root;
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<UCapsuleComponent> Capsule;
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<USkeletalMeshComponent> HeroMesh;
 	UPROPERTY(VisibleAnywhere, Category = "Volchiy") TObjectPtr<UCameraComponent> FollowCamera;

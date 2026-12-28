@@ -7,6 +7,7 @@
 #include "Engine/SkeletalMesh.h"
 #include "EngineUtils.h"
 #include "Game/VolchiyCoords.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "Materials/MaterialInterface.h"
 #include "World/VolchiyTerrain.h"
 
@@ -14,9 +15,6 @@ using namespace Volchiy;
 
 namespace
 {
-/** Углы обхода препятствий (wolf.gd AVOID_ANGLES). */
-const float AvoidAngles[] = {0.55f, -0.55f, 1.05f, -1.05f, 1.55f, -1.55f};
-
 UAnimSequence* LoadWolfClip(const TCHAR* Name)
 {
 	const FString Path = FString::Printf(
@@ -30,22 +28,44 @@ AVolchiyWolf::AVolchiyWolf()
 	PrimaryActorTick.bCanEverTick = true;
 	Balance = FVolchiyBalance::Get();
 
-	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	SetRootComponent(Root);
-
-	Capsule = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
+	// ACharacter: корень — капсула; движение и столкновения ведёт
+	// CharacterMovementComponent (этап 8 «физика»). Прежний ручной обход
+	// препятствий углами (AVOID_ANGLES) и is_free убраны — движок скользит сам.
+	Capsule = GetCapsuleComponent();
 	Capsule->InitCapsuleSize(45.0f, 50.0f);
-	Capsule->SetupAttachment(Root);
-	Capsule->SetRelativeLocation(FVector(0.0f, 0.0f, 50.0f));
-	Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Capsule->SetGenerateOverlapEvents(false);
+	Capsule->SetCollisionProfileName(TEXT("Pawn"));
 
-	WolfMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("WolfMesh"));
-	WolfMesh->SetupAttachment(Root);
-	WolfMesh->SetRelativeLocation(FVector::ZeroVector);
+	WolfMesh = GetMesh();
+	WolfMesh->SetupAttachment(Capsule);
+	WolfMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -50.0f));
 	WolfMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	WolfMesh->SetGenerateOverlapEvents(false);
 	WolfMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
+
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Balance.WolfSpeed * MetersToCm;
+		Move->MaxAcceleration = 3000.0f;
+		Move->BrakingDecelerationWalking = 3000.0f;
+		Move->GroundFriction = 8.0f;
+		Move->MaxStepHeight = 45.0f;
+		Move->SetWalkableFloorAngle(46.0f);
+		Move->bOrientRotationToMovement = false;
+		Move->bUseControllerDesiredRotation = false;
+		Move->RotationRate = FRotator(0.0f, 0.0f, 0.0f);
+		Move->JumpZVelocity = 0.0f;
+		Move->AirControl = 0.0f;
+		Move->GravityScale = 1.0f;
+		Move->NavAgentProps.bCanJump = false;
+		Move->NavAgentProps.bCanWalk = true;
+		// Волк не под управлением контроллера (AI-контроллера у него нет) —
+		// без этого флага CharacterMovement не применяет AddMovementInput.
+		Move->bRunPhysicsWithNoController = true;
+	}
+
+	bUseControllerRotationYaw = false;
+	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
 
 	MaxHp = Balance.WolfMaxHp;
 	Hp = MaxHp;
@@ -205,63 +225,20 @@ void AVolchiyWolf::Chase(float DeltaSeconds, const FVector2D& ToTarget, float Di
 	const FVector2D Direction = ToTarget / Distance;
 	FaceTarget(DeltaSeconds, ToTarget);
 
-	const float MoveLength = FMath::Min(
-		Balance.WolfSpeed * DeltaSeconds, FMath::Max(0.0f, Distance - Balance.WolfStopDistance));
-	if (MoveLength <= 0.00001f || !Terrain.IsValid())
+	// Держим стоп-дистанцию godot (1,9 м): ближе подходить не нужно.
+	if (Distance <= Balance.WolfStopDistance)
 	{
 		return;
 	}
 
-	const FVector2D From = OwnGodotXZ();
-	const FVector2D Candidate = From + Direction * MoveLength;
-	bool bHasStep = false;
-	FVector2D StepTarget = From;
-
-	if (Terrain->IsFreeGodot(Candidate, BodyRadius))
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 	{
-		StepTarget = Candidate;
-		bHasStep = true;
+		Move->MaxWalkSpeed = Balance.WolfSpeed * MetersToCm;
 	}
-	else
-	{
-		for (const float Angle : AvoidAngles)
-		{
-			const FVector2D Rotated = Direction.GetRotated(FMath::RadiansToDegrees(Angle));
-			const FVector2D Alternative = From + Rotated * MoveLength;
-			if (Terrain->IsFreeGodot(Alternative, BodyRadius))
-			{
-				StepTarget = Alternative;
-				bHasStep = true;
-				break;
-			}
-		}
-	}
-	if (!bHasStep)
-	{
-		return;
-	}
-
-	FVector2D Resolved = Terrain->ResolvePositionGodot(StepTarget, BodyRadius);
-	// Не наступать на цель: мягкое расталкивание.
-	if (const AActor* TargetActor = Target.Get())
-	{
-		const FVector2D TargetXZ = GodotXZFromUe(TargetActor->GetActorLocation());
-		FVector2D Separation = Resolved - TargetXZ;
-		if (Separation.Size() < MinSeparation)
-		{
-			if (Separation.Size() < 0.001f)
-			{
-				Separation = -Direction * MinSeparation;
-			}
-			Resolved = Terrain->ResolvePositionGodot(
-				TargetXZ + Separation.GetSafeNormal() * MinSeparation, BodyRadius);
-		}
-	}
-
-	const float Height = Terrain->HeightAtGodot(Resolved.X, Resolved.Y);
-	const FVector NewLocation = UeFromGodot(Resolved, Height);
-	bMoving = FVector::Dist(NewLocation, GetActorLocation()) * CmToMeters > 0.0005f;
-	SetActorLocation(NewLocation);
+	// godot (x, z) -> UE (-z, x): движение через CharacterMovement, препятствия
+	// обходятся скольжением (вместо ручных углов AVOID_ANGLES).
+	AddMovementInput(FVector(-Direction.Y, Direction.X, 0.0f), 1.0f);
+	bMoving = true;
 }
 
 void AVolchiyWolf::FaceTarget(float DeltaSeconds, const FVector2D& ToTarget)
@@ -438,6 +415,17 @@ FVector2D AVolchiyWolf::OwnGodotXZ() const
 	return GodotXZFromUe(GetActorLocation());
 }
 
+FVector AVolchiyWolf::GetFeetLocation() const
+{
+	const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 50.0f;
+	return GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight);
+}
+
+float AVolchiyWolf::GetCurrentSpeed() const
+{
+	return GetVelocity().Size2D() * CmToMeters;
+}
+
 FVector2D AVolchiyWolf::TargetGodotXZ() const
 {
 	const AActor* TargetActor = Target.Get();
@@ -452,7 +440,14 @@ bool AVolchiyWolf::IsTargetDead() const
 
 void AVolchiyWolf::SetActorUETransform(const FVector2D& GodotXZ, float GodotY)
 {
-	SetActorLocation(UeFromGodot(GodotXZ, GodotY));
+	const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : 50.0f;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->StopMovementImmediately();
+	}
+	SetActorLocation(
+		FVector(-GodotXZ.Y * MetersToCm, GodotXZ.X * MetersToCm, GodotY * MetersToCm + HalfHeight),
+		false, nullptr, ETeleportType::TeleportPhysics);
 }
 
 void AVolchiyWolf::SetTarget(AActor* NewTarget)

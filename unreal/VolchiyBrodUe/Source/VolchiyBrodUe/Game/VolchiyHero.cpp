@@ -11,6 +11,7 @@
 #include "EnhancedInputComponent.h"
 #include "EnhancedInputSubsystems.h"
 #include "Game/VolchiyCoords.h"
+#include "GameFramework/CharacterMovementComponent.h"
 #include "GameFramework/PlayerController.h"
 #include "GameFramework/PlayerStart.h"
 #include "InputAction.h"
@@ -28,6 +29,17 @@ UInputAction* MakeAction(UObject* Outer, const FName Name, EInputActionValueType
 	Action->ValueType = Type;
 	return Action;
 }
+
+/** Высота «ступней» актёра (для паритетных проверок по godot-высоте). */
+float ActorFeetZ(const AActor* Actor)
+{
+	if (const ACharacter* Character = Cast<ACharacter>(Actor))
+	{
+		return Character->GetActorLocation().Z -
+			   Character->GetCapsuleComponent()->GetScaledCapsuleHalfHeight();
+	}
+	return Actor->GetActorLocation().Z;
+}
 } // namespace
 
 using namespace Volchiy;
@@ -37,34 +49,49 @@ AVolchiyHero::AVolchiyHero()
 	PrimaryActorTick.bCanEverTick = true;
 	Balance = FVolchiyBalance::Get();
 
-	// Корень — «ноги»: actor origin совпадает со ступнями, как в Godot.
-	Root = CreateDefaultSubobject<USceneComponent>(TEXT("Root"));
-	SetRootComponent(Root);
+	// ACharacter: корень — капсула (`GetCapsuleComponent()`), движение и
+	// столкновения ведёт CharacterMovementComponent. Начало координат актёра —
+	// центр капсулы, поэтому ступни — это центр минус полувысота (GetFeetLocation).
+	Capsule = GetCapsuleComponent();
+	Capsule->InitCapsuleSize(CapsuleRadius, CapsuleHalfHeight);
+	Capsule->SetCollisionProfileName(TEXT("Pawn"));
 
-	Capsule = CreateDefaultSubobject<UCapsuleComponent>(TEXT("Capsule"));
-	Capsule->InitCapsuleSize(40.0f, 88.0f);
-	Capsule->SetupAttachment(Root);
-	Capsule->SetRelativeLocation(FVector(0.0f, 0.0f, 88.0f));
-	// Godot-герой кинематичен: столкновения решает resolve_position, не физика.
-	Capsule->SetCollisionEnabled(ECollisionEnabled::NoCollision);
-	Capsule->SetGenerateOverlapEvents(false);
-
-	HeroMesh = CreateDefaultSubobject<USkeletalMeshComponent>(TEXT("HeroMesh"));
-	HeroMesh->SetupAttachment(Root);
-	// Меш пайплайна стоит ступнями в начале координат — как в Godot.
-	HeroMesh->SetRelativeLocation(FVector(0.0f, 0.0f, 0.0f));
+	// Меш пайплайна стоит ступнями в начале координат — опускаем его к низу капсулы.
+	HeroMesh = GetMesh();
+	HeroMesh->SetupAttachment(Capsule);
+	HeroMesh->SetRelativeLocation(FVector(0.0f, 0.0f, -CapsuleHalfHeight));
 	HeroMesh->SetRelativeRotation(FRotator(0.0f, 0.0f, 0.0f));
 	HeroMesh->SetCollisionEnabled(ECollisionEnabled::NoCollision);
 	HeroMesh->SetGenerateOverlapEvents(false);
 	HeroMesh->SetAnimationMode(EAnimationMode::AnimationSingleNode);
 
 	FollowCamera = CreateDefaultSubobject<UCameraComponent>(TEXT("FollowCamera"));
-	FollowCamera->SetupAttachment(Root);
+	FollowCamera->SetupAttachment(Capsule);
 	FollowCamera->bUsePawnControlRotation = false;
 	FollowCamera->SetFieldOfView(62.0f);
 
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->MaxWalkSpeed = Balance.WarriorWalkSpeed * MetersToCm;
+		Move->MaxAcceleration = MoveAcceleration;
+		Move->BrakingDecelerationWalking = MoveBrakeDeceleration;
+		Move->GroundFriction = MoveGroundFriction;
+		Move->MaxStepHeight = MoveStepHeight;
+		Move->SetWalkableFloorAngle(MoveWalkableFloorAngle);
+		Move->bOrientRotationToMovement = false;
+		Move->bUseControllerDesiredRotation = false;
+		Move->RotationRate = FRotator(0.0f, 0.0f, 0.0f);
+		Move->JumpZVelocity = 0.0f;
+		Move->AirControl = 0.0f;
+		Move->GravityScale = 1.0f;
+		Move->NavAgentProps.bCanJump = false;
+		Move->NavAgentProps.bCanWalk = true;
+	}
+
+	// Актёр разворачиваем сами (по godot turn_rate), контроллер вращение не задаёт.
 	bUseControllerRotationYaw = false;
 	bUseControllerRotationPitch = false;
+	bUseControllerRotationRoll = false;
 	AutoPossessPlayer = EAutoReceiveInput::Disabled;
 }
 
@@ -350,42 +377,21 @@ void AVolchiyHero::ApplyMovement(float DeltaSeconds)
 	}
 	Direction.Normalize();
 	bMoving = true;
-
 	bSprinting = bSprintHeld;
+
 	float Speed = bSprinting ? Balance.WarriorSprintSpeed : Balance.WarriorWalkSpeed;
 	if (bAttackActive)
 	{
 		Speed *= Balance.AttackMoveFactor;
 	}
-
-	const FVector2D Current = GetGodotXZ();
-	FVector2D Next = Current + Direction * Speed * DeltaSeconds;
-	if (Terrain.IsValid())
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
 	{
-		Next = Terrain->ResolvePositionGodot(Next, BodyRadius);
-
-		// Не проходить сквозь живого волка.
-		if (const AActor* Target = CombatTarget.Get())
-		{
-			if (!bCombatTargetDead)
-			{
-				const FVector2D TargetXZ = GodotXZFromUe(Target->GetActorLocation());
-				FVector2D Away = Next - TargetXZ;
-				if (Away.Size() < WolfMinDistance)
-				{
-					if (Away.Size() < 0.001f)
-					{
-						Away = FVector2D(-Direction.X, -Direction.Y) * WolfMinDistance;
-					}
-					Next = Terrain->ResolvePositionGodot(
-						TargetXZ + Away.GetSafeNormal() * WolfMinDistance, BodyRadius);
-				}
-			}
-		}
+		Move->MaxWalkSpeed = Speed * MetersToCm;
 	}
 
-	const float Height = Terrain.IsValid() ? Terrain->HeightAtGodot(Next.X, Next.Y) : 0.0f;
-	SetActorUETransform(Next, Height);
+	// godot (x, z) -> UE (-z, x): намерение движения отдаём CharacterMovement,
+	// который сам скользит вдоль препятствий и ставит капсулу на рельеф.
+	AddMovementInput(FVector(-Direction.Y, Direction.X, 0.0f), 1.0f);
 
 	const float TargetYaw = FMath::Atan2(Direction.X, Direction.Y);
 	ActorYawGodot = LerpAngleDeg(
@@ -455,7 +461,7 @@ void AVolchiyHero::UpdateCamera(float DeltaSeconds)
 	}
 
 	const float PitchRad = FMath::DegreesToRadians(CameraPitchDeg);
-	const FVector TargetUe = GetActorLocation() + FVector(0.0f, 0.0f, TargetHeight * MetersToCm);
+	const FVector TargetUe = GetFeetLocation() + FVector(0.0f, 0.0f, TargetHeight * MetersToCm);
 	// godot offset = (sin yaw cos pitch, sin pitch, cos yaw cos pitch) * distance
 	// -> UE (X = -godot z, Y = godot x, Z = godot y).
 	const float SinYaw = FMath::Sin(CameraYaw);
@@ -608,7 +614,7 @@ bool AVolchiyHero::TargetInArc(const AActor* Target) const
 	{
 		return false;
 	}
-	const float VerticalDelta = FMath::Abs(TargetLocation.Z - GetActorLocation().Z) * CmToMeters;
+	const float VerticalDelta = FMath::Abs(ActorFeetZ(Target) - GetFeetLocation().Z) * CmToMeters;
 	if (VerticalDelta > Balance.AttackVerticalTolerance)
 	{
 		return false;
@@ -746,14 +752,33 @@ void AVolchiyHero::PlaceAt(float GodotX, float GodotZ)
 	FVector2D Point(GodotX, GodotZ);
 	if (Terrain.IsValid())
 	{
+		// Разово на спавне/загрузке: не появиться внутри дерева (круги-подсказки).
 		Point = Terrain->ResolvePositionGodot(Point, BodyRadius);
 	}
 	const float Height = Terrain.IsValid() ? Terrain->HeightAtGodot(Point.X, Point.Y) : 0.0f;
 	SetActorUETransform(Point, Height);
 }
 
+FVector AVolchiyHero::GetFeetLocation() const
+{
+	const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : CapsuleHalfHeight;
+	return GetActorLocation() - FVector(0.0f, 0.0f, HalfHeight);
+}
+
+float AVolchiyHero::GetCurrentSpeed() const
+{
+	return GetVelocity().Size2D() * CmToMeters;
+}
+
 void AVolchiyHero::SetActorUETransform(const FVector2D& GodotXZ, float GodotY)
 {
-	SetActorLocation(FVector(
-		-GodotXZ.Y * MetersToCm, GodotXZ.X * MetersToCm, GodotY * MetersToCm));
+	// Начало координат актёра — центр капсулы; ступни ставим на godot-высоту.
+	const float HalfHeight = Capsule ? Capsule->GetScaledCapsuleHalfHeight() : CapsuleHalfHeight;
+	if (UCharacterMovementComponent* Move = GetCharacterMovement())
+	{
+		Move->StopMovementImmediately();
+	}
+	SetActorLocation(
+		FVector(-GodotXZ.Y * MetersToCm, GodotXZ.X * MetersToCm, GodotY * MetersToCm + HalfHeight),
+		false, nullptr, ETeleportType::TeleportPhysics);
 }
