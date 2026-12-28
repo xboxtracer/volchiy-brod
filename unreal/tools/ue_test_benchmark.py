@@ -153,6 +153,21 @@ def run():
     check("огромный запрос ограничен 400%", approx(ss(7680, 4320, 320, 180), 400.0),
           ss(7680, 4320, 320, 180))
 
+    # Упаковка: контент, который грузится в рантайме по строковому пути, cooker по ссылкам от
+    # карты не видит, и без DirectoriesToAlwaysCook его нет в упакованной сборке — так пропадали
+    # меши героя/волка и звук. Держим это под проверкой.
+    game_ini = os.path.join(unreal.Paths.project_config_dir(), "DefaultGame.ini")
+    try:
+        with open(game_ini, "r", encoding="utf-8") as handle:
+            ini_text = handle.read()
+        check("упаковка: читается DefaultGame.ini", True)
+    except OSError as exc:
+        ini_text = ""
+        check("упаковка: читается DefaultGame.ini", False, str(exc))
+    for folder in ("/Game/Models/warrior", "/Game/Models/wolf", "/Game/Audio"):
+        check("упаковка: DirectoriesToAlwaysCook %s" % folder,
+              ('Path="%s"' % folder) in ini_text)
+
 
 def main():
     run()

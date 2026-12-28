@@ -188,6 +188,13 @@ powershell -ExecutionPolicy Bypass -File unreal\tools\package_windows.ps1
 Результат — в `unreal\build\windows` (в git не хранится). Скрипт кладёт `unreal\Data\*.json`
 рядом с папкой проекта: `FVolchiyBalance` ищет `../Data/balance.json` от `FPaths::ProjectDir()`.
 
+Контент, который грузится в рантайме по строковому пути, надо печь **явно** — cooker идёт по
+ссылкам от карты и такие ассеты не видит. Меши персонажей (`/Game/Models/warrior`,
+`/Game/Models/wolf`) и звук (`/Game/Audio`) прописаны в `Config/DefaultGame.ini` в
+`[/Script/UnrealEd.ProjectPackagingSettings]` через `+DirectoriesToAlwaysCook`; без этого в
+упакованной сборке герой и волк невидимы, а звука нет (в редакторе они видны, поэтому ошибка
+незаметна).
+
 Автономный замер (`AVolchiyBenchmarkRunner`, порт `godot/scripts/benchmark_runner.gd`) запускает
 сам упакованный exe по флагу `-vbbench`:
 
@@ -228,7 +235,8 @@ Godot), поэтому на PNG видно живую сцену.
 (фактическое разрешение рендера), а PNG снимается в размере окна (`window_note`). Отчёт также
 подтверждает источник чисел баланса (`balance_json_loaded`, `balance_json_path`); если
 `balance.json` не прочитан — это ошибка прогона. Разбор аргументов и метрики проверяет
-`unreal\tools\ue_test_benchmark.py` — 55/55 ок (включая проверки суперсэмплинга).
+`unreal\tools\ue_test_benchmark.py` — 59/59 ок (включая проверки суперсэмплинга и упаковки
+контента: `DirectoriesToAlwaysCook` для мешей персонажей и звука).
 
 ## Сохранения и настройки (этап 4)
 
@@ -265,7 +273,7 @@ Godot), поэтому на PNG видно живую сцену.
 - **Этап 6 (замеры и упаковка)** пройден: автономный замер `AVolchiyBenchmarkRunner` (`-vbbench`,
   метрики как в Godot, суперсэмплинг при урезанном окне), упаковка `RunUAT BuildCookRun` Shipping
   `-pak` (631,3 МБ, cook 66,0 с), прогоны medium/high × 1080p/1440p с VRAM через `nvidia-smi`
-  (`run_benchmark.ps1`, `-Repeat N` — медиана); тест `ue_test_benchmark.py` — 55/55 ок, регрессия
+  (`run_benchmark.ps1`, `-Repeat N` — медиана); тест `ue_test_benchmark.py` — 59/59 ок, регрессия
   25/25, 19/19, 62/62, 39/39.
 - **Этап 7 (отчёт и решение)** пройден: `docs/experiments/ue-migration.md` §7 — кадры рядом с
   эталоном (`unreal/tools/compare_shots.py` собирает листы «Godot | UE»), честный разрыв по числам и
@@ -279,5 +287,9 @@ Godot), поэтому на PNG видно живую сцену.
   мира (`AVolchiyBlockers`: 55 капсул препятствий + 4 стенки границы по `walk_limit` 29,2 м),
   капсулы героя и волка блокируют друг друга; уровень пересобран, `ue_test_hero.py` — 31/31,
   `ue_test_wolf.py` — 19/19, `ue_test_render.py` — 39/39, `ue_test_meta.py` — 62/62,
-  `ue_test_benchmark.py` — 55/55. FPS до/после — §6.3/§8 журнала; сохранения v1 без изменений.
+  `ue_test_benchmark.py` — 59/59. FPS до/после — §6.3/§8 журнала; сохранения v1 без изменений.
+- **Правка после этапа 8 (упаковка)**: в `Config/DefaultGame.ini` добавлены `DirectoriesToAlwaysCook`
+  для `/Game/Models/warrior`, `/Game/Models/wolf`, `/Game/Audio` — раньше они не пеклись, и в
+  упакованной сборке герой/волк были невидимы, а звука не было. Архив 631,7 → 640,7 МБ; FPS переснят
+  (журнал, §8.6).
 - Godot-срез (`godot/`) остаётся замороженным эталоном для сравнения.
